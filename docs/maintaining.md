@@ -1,0 +1,95 @@
+# Maintaining it
+
+Where things live, how to add something, and how to know that it works. `design.md` says why it is so, `CONTEXT.md` what
+the words mean.
+
+## The three layers
+
+| Layer | Knows | Never knows |
+|---|---|---|
+| `crates/core` | every rule and the form of every file | the network, a window, the name of a model |
+| `crates/app` | the network, the window, helpers, commands | how a rule is checked or a file looks |
+| `web` | how it looks | anything that is not in an answer of the program |
+
+A layer asks only the one above it in this table. When a change needs two layers, start in the core with a test.
+
+## Where things live
+
+| To change | Look in |
+|---|---|
+| how text and places are read from a PDF | `core/pdf.rs`, `core/text.rs` |
+| which kinds of files open, and how they become a PDF | `core/convert.rs`, `core/markdown.toml` |
+| what a note must have | `core/notes.rs` |
+| how the list of references and the citations are read | `core/references.rs` |
+| what is remembered about cited papers, and links between papers | `core/cited.rs` |
+| ideas and the map | `core/ideas.rs`, `core/overview.rs`; `web/map.js`, `web/layout.js` |
+| the commands of Claude, GPT and Gemini | the list `PRESETS` in `core/engine.rs` |
+| a model that is only an address | `app/service.rs` |
+| models of this computer | `app/local.rs` |
+| what a helper can do | the table in `app/tools.rs`; its instructions in `app/guide/` |
+| when helpers start and end | `app/helpers.rs` |
+| the public registers | `app/registers/`, one file for each |
+| getting references in the background | `app/errands.rs` |
+| the built in browser | `app/browser.rs`; its bar in `web/browser.js` |
+| speech | `app/speech.rs`, `web/speech.js` |
+| what the pages can ask for | `app/server/`, one file for each area |
+| the page of a paper | `web/reading.js` puts together `paper.js` (the PDF), `talk.js`, `marked.js` and `references/`; the lines to pull are `divider.js` |
+| what the left side shows, and the dot for news | `web/side.js`. What a press leads to is brought into sight with `turnTo`, what comes by itself only with `tellNews` |
+| the start page | `web/home.js`, `web/engine.js` |
+| the ways to add a document | `web/add.js`; the sheet behind "+ Add" in `web/references/add.js` |
+
+## How to add
+
+**A kind of file.** One variant of `Kind` in `core/convert.rs`: how it is recognised by its content, and how it becomes a
+PDF. Nothing else changes, neither the pages nor the server. Add a small file to `core/tests/files` and a test that quotes from it.
+
+**A register.** One file in `app/registers/` with a function that takes `&mut Found` and fills in what it knows. Add it to
+the list `REGISTERS` in `mod.rs`. Name its address and its pause in a `Service`, so that it is asked politely and the
+tests can stand in for it.
+
+**A model with its own command.** One entry in `PRESETS`. Nothing else knows the names of models.
+
+**A tool for the helper.** One entry in the table in `tools.rs`, one function on the desk, one line in the guide. The
+command line can offer it too, through the same function.
+
+**Something the reader can do on a page.** One variant of the enum `Act` in the file of its area in `app/server/`. The
+page sends it with `act("name", {...})`. Unknown orders are refused by themselves.
+
+**A file in the library.** Its form belongs into the core, with `#[serde(default)]` for everything new, because old
+libraries must open for ever. Say in `design.md` what it holds.
+
+**A page.** An HTML file and a script in `web/`. The program packs the whole folder.
+
+## How to know that it works
+
+```bash
+tools/check.sh                  # everything below, before each commit
+python tools/browser.py         # the built in browser in the real window, hidden; needs a Mac with a screen
+tools/release_mac.sh a.pdf      # the packed app opens a PDF and a Word file; its signature brings rules of its own
+```
+
+A packed Mac app is held to rules that a plain build never meets: what it may load, which sites it may show, the
+microphone. To try the browser under these rules, put the debug build into a copy of the packed app, sign it again as
+the release does, and run `PAPERTHREAD=<that copy>/Contents/MacOS/paperthread python tools/browser.py http://example.com`.
+
+`check.sh` runs the format, the lints, all Rust tests, the layout of the map and the pages in a browser without a
+window. On a Mac it also runs `tools/webkit.mjs`: the app draws with WebKit, which behaves unlike Chrome in some places. What
+only WebKit shows gets its check there. The tests start the real program and speak to it as a person would. Services from outside are stood in for by
+small servers in the tests, so no test needs the internet and none sends anything out.
+
+After a change in `core/references.rs`, read a folder of real papers again and compare the counts: there are more ways to
+print a list of references than any test holds.
+
+## Parts from outside
+
+| Part | Where its version stands | When it changes |
+|---|---|---|
+| Rust crates | `Cargo.lock` | `cargo update`, then `check.sh`, then the packed app |
+| office2pdf, markdown2pdf | `Cargo.lock` | look at some real files, not only at the tests; see whether `without_bookmarks` in `convert.rs` is still needed |
+| PDFium | `tools/fetch_pdfium.sh`, with a checksum | compare with `tools/referee.py` before and after |
+| PDF.js | `web/vendor/pdfjs` | the page checks hold what we use of it |
+| Whisper and Silero | `tools/fetch_whisper.sh`, with a checksum | the comparison in `design.md` |
+| Claude Code, Codex, Gemini CLI, Ollama | on the reader's computer | their options are in `PRESETS` and `local.rs` only |
+
+The built in browser needs two views in one window, which Tauri keeps behind its feature `unstable`. That name means that
+its form may change with a new version of Tauri, so look at `browser.rs` first after an update.

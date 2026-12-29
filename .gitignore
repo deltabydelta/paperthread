@@ -1,0 +1,5 @@
+/target
+/third_party/pdfium/*/
+.DS_Store
+__pycache__/
+/third_party/whisper/*.bin

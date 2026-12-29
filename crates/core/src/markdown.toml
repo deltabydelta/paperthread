@@ -1,0 +1,69 @@
+# How a Markdown or text file looks as a PDF. Every setting that is not named here comes from the default theme of
+# markdown2pdf, whose docs/config.toml lists them all. convert.rs adds the space between lines.
+
+# A text from the web could name any picture of this computer, so none is read. Its name is shown instead.
+[security]
+image_root = "/no/pictures/are/read"
+allow_absolute_image_paths = false
+allow_remote_images = false
+
+[page]
+margins = { top = 25.0, right = 26.0, bottom = 25.0, left = 26.0 }
+
+[defaults]
+font_size_pt = 11.5
+line_height = 1.45
+
+[headings.h1]
+font_size_pt = 19.0
+text_align = "left"
+margin_before_pt = 6.0
+margin_after_pt = 8.0
+
+[headings.h2]
+font_size_pt = 15.0
+margin_before_pt = 10.0
+margin_after_pt = 5.0
+
+[headings.h3]
+font_size_pt = 13.0
+margin_before_pt = 8.0
+margin_after_pt = 4.0
+
+[headings.h4]
+font_size_pt = 11.5
+margin_before_pt = 6.0
+margin_after_pt = 3.0
+
+[headings.h5]
+font_size_pt = 11.5
+
+[headings.h6]
+font_size_pt = 11.5
+
+[code_block]
+font_size_pt = 9.5
+text_color = "#202124"
+background_color = "#F2F4F5"
+margin_before_pt = 4.0
+margin_after_pt = 8.0
+padding = 6.0
+
+[blockquote]
+text_color = "#3C4043"
+margin_before_pt = 4.0
+margin_after_pt = 8.0
+
+[list.common]
+margin_after_pt = 6.0
+item_spacing_tight_pt = 2.0
+
+[table]
+margin_before_pt = 4.0
+margin_after_pt = 8.0
+
+[link]
+text_color = "#1C5CC0"
+
+[metadata]
+creator = "Paperthread"

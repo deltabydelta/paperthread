@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find a paper</title>
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/browser.js"></script>
+</head>
+<body class="browser">
+  <form id="go">
+    <button type="button" id="back" aria-label="Back" title="Back">‹</button>
+    <button type="button" id="forward" aria-label="Forward" title="Forward">›</button>
+    <button type="button" id="reload" aria-label="Load again" title="Load again">↻</button>
+    <select id="search" aria-label="Where words are looked up" title="Where words are looked up">
+      <option value="scholar">Google Scholar</option>
+      <option value="google">Google</option>
+    </select>
+    <input id="address" aria-label="Words to look up, or an address" placeholder="Words to look up, or an address" spellcheck="false" autocomplete="off">
+    <button type="button" id="import" class="main" disabled>Import this PDF</button>
+  </form>
+  <p id="state" role="status"></p>
+</body>
+</html>

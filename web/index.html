@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paperthread</title>
+<link rel="icon" href="/web/icon.svg">
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/home.js"></script>
+</head>
+<body class="library">
+<main class="home-desk">
+  <section class="shelf" id="shelf" aria-label="Papers, topics and ideas">
+    <div id="all">
+      <header>
+        <h1>What I have understood</h1>
+        <p class="open">
+          <span class="ways" id="ways"></span>
+          <button type="button" id="topic">Talk about a topic</button>
+        </p>
+        <form id="topic-form" hidden>
+          <label for="topic-title">What do you want to talk about?</label>
+          <p><input id="topic-title" autocomplete="off" placeholder="Linear algebra"><button type="submit" class="main">Start</button></p>
+        </form>
+        <p class="problem" id="problem" role="status" hidden></p>
+        <input type="search" id="filter" placeholder="Find an idea or a paper" aria-label="Find an idea or a paper" autocomplete="off">
+      </header>
+      <div id="lists"></div>
+    </div>
+    <article id="one" hidden></article>
+    <footer class="engine" id="engine"></footer>
+  </section>
+
+  <section class="map" id="map" aria-label="Map of ideas">
+    <svg id="graph" role="group" aria-label="Ideas and the papers they came from"><g id="world"><g id="edges"></g><g id="nodes"></g><g id="reasons"></g></g></svg>
+    <div class="map-empty" id="map-empty" hidden>
+      <p class="empty-lead">Your map is still empty.</p>
+      <p>Open a file or drop it anywhere on this page: a PDF, a Word, PowerPoint or Markdown file, or any text. Read it, say what you took from it, and have it checked against the text.</p>
+      <p>What you have understood becomes an idea here, in your own words. The more you read, the more these ideas link up.</p>
+    </div>
+    <p class="legend" id="legend" hidden><span class="key idea"></span>Idea <span class="key paper"></span>Paper <span class="key topic"></span>Topic <span class="key cites"></span>cites or linked</p>
+    <div class="map-tools" id="map-tools" hidden>
+      <button type="button" id="closer" aria-label="Closer">+</button>
+      <button type="button" id="farther" aria-label="Farther">&minus;</button>
+      <button type="button" id="whole">Show all</button>
+      <button type="button" id="arrange">Arrange again</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>

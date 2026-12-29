@@ -1,0 +1,5 @@
+[env]
+# The speech library brings its own bindings; making them again needs a fitting libclang on every computer.
+WHISPER_DONT_GENERATE_BINDINGS = "1"
+# The program must run on other computers too, so it is not tuned to the processor it was built on.
+GGML_NATIVE = "OFF"

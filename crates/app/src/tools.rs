@@ -1,0 +1,262 @@
+//! What a helper can do, as tools for a model. A model that has only these can work on this one reading and on nothing
+//! else.
+//!
+//! To add a tool, add a line to one of the three lists below. Its action belongs into [`Desk`], where the commands find
+//! it too.
+use crate::desk::{Desk, ideas};
+use crate::registers;
+use paperthread_core::reading::Shelf;
+use paperthread_core::{Result, refuse};
+use serde_json::{Map, Value, json};
+use std::path::PathBuf;
+use std::time::Duration;
+
+pub enum Output {
+    Text(String),
+    Picture(PathBuf),
+}
+
+type Action = fn(&Desk, &Given) -> Result<Output>;
+
+pub struct Tool {
+    pub name: &'static str,
+    pub about: &'static str,
+    /// JSON Schema of the arguments.
+    pub arguments: Value,
+    action: Action,
+}
+
+/// The arguments of one call.
+struct Given<'a> {
+    fields: &'a Map<String, Value>,
+    /// So long `wait` waits before it answers that there is nothing yet.
+    patience: Option<Duration>,
+}
+
+impl Given<'_> {
+    fn text(&self, key: &str) -> &str {
+        self.fields.get(key).and_then(Value::as_str).unwrap_or_default()
+    }
+
+    fn part(&self, key: &str) -> Value {
+        self.fields.get(key).cloned().unwrap_or_default()
+    }
+
+    fn number(&self, key: &str) -> Option<usize> {
+        self.fields.get(key).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())
+    }
+
+    /// The desk of the paper that is named, or this one.
+    fn at<T>(&self, desk: &Desk, action: impl FnOnce(&Desk) -> Result<T>) -> Result<T> {
+        match self.text("paper") {
+            "" => action(desk),
+            path => action(&desk.beside(path)?),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------ the form of arguments
+
+fn text() -> Value {
+    json!({"type": "string"})
+}
+
+fn number() -> Value {
+    json!({"type": "integer", "minimum": 1})
+}
+
+fn list_of(item: &Value) -> Value {
+    json!({"type": "array", "items": item})
+}
+
+fn corners() -> Value {
+    json!({"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
+           "description": "left, top, right, bottom in points"})
+}
+
+/// Another paper than the one that is being read.
+fn paper() -> Value {
+    json!({"type": "string", "description": "A cited paper of the library, such as papers/smith-2020. Leave it out for \
+                                             the paper that you read together"})
+}
+
+fn object(fields: &Value, needed: &[&str]) -> Value {
+    json!({"type": "object", "properties": fields, "required": needed, "additionalProperties": false})
+}
+
+fn note(shelf: Shelf) -> Value {
+    let with_paper = |mut fields: Value| {
+        if shelf == Shelf::Papers {
+            fields["paper"] = paper();
+        }
+        fields
+    };
+    let quote = object(&with_paper(json!({"text": text(), "page": number()})), &["text"]);
+    let spot = with_paper(json!({"page": number(), "box": corners(), "label": text()}));
+    let point = json!({
+        "text": text(),
+        "quotes": list_of(&json!({"anyOf": [text(), quote]})),
+        "boxes": list_of(&object(&spot, &["page", "box", "label"])),
+        "sources": list_of(&text()),
+        "outside": {"type": "boolean"},
+    });
+    let note = json!({
+        "kind": {"type": "string", "enum": ["said", "missed", "question", "summary"]},
+        "heading": text(),
+        "verdict": {"type": "string", "enum": ["correct", "partly", "wrong", "not_in_paper", "unsure"]},
+        "points": list_of(&object(&point, &["text"])),
+        "searched": list_of(&text()),
+    });
+    object(&note, &["kind", "heading"])
+}
+
+fn idea() -> Value {
+    let link = object(&json!({"to": text(), "why": text()}), &["to", "why"]);
+    let idea = json!({"title": text(), "words": text(), "notes": list_of(&text()), "questions": list_of(&text()),
+                      "links": list_of(&link)});
+    object(&idea, &["title", "words", "notes"])
+}
+
+fn source() -> Value {
+    let source = json!({"title": text(), "authors": text(), "year": {"type": "integer"}, "url": text(), "why": text()});
+    object(&source, &["title", "url", "why"])
+}
+
+// ------------------------------------------------------------------------------ the tools
+
+fn tool(name: &'static str, about: &'static str, fields: &Value, needed: &[&str], action: Action) -> Tool {
+    Tool { name, about, arguments: object(fields, needed), action }
+}
+
+fn said(text: String) -> Output {
+    Output::Text(text)
+}
+
+fn for_all(shelf: Shelf) -> Vec<Tool> {
+    let nothing = json!({});
+    let asked = json!({"type": "boolean",
+                       "description": "The reader asked for an overview without saying anything first"});
+    vec![
+        tool("guide", "Your instructions. Read them first.", &nothing, &[], |d, _| Ok(said(d.guide(None)))),
+        tool("wait", "Wait for the reader's words. It can take many minutes to answer.", &nothing, &[], |d, g| {
+            d.wait(g.patience).map(said)
+        }),
+        tool("reply", "Answer the reader on the page.", &json!({"text": text()}), &["text"], |d, g| {
+            d.reply(g.text("text")).map(said)
+        }),
+        tool(
+            "add",
+            "Save new notes, all or none. The guide shows their form.",
+            &json!({"notes": list_of(&note(shelf)), "reader_asked": asked}),
+            &["notes"],
+            |d, g| d.add(g.part("notes"), g.part("reader_asked").as_bool().unwrap_or(false)).map(said),
+        ),
+        tool("replace", "Correct one note.", &json!({"id": text(), "note": note(shelf)}), &["id", "note"], |d, g| {
+            d.replace(g.text("id"), &g.part("note")).map(said)
+        }),
+        tool("remove", "Remove one note.", &json!({"id": text()}), &["id"], |d, g| d.remove(g.text("id")).map(said)),
+        tool("notes", "All notes, sources, the conversation and the proposed ideas.", &nothing, &[], |d, _| {
+            d.catch_up().map(said)
+        }),
+        tool("check", "Compare every link of the notes with its source again.", &nothing, &[], |d, _| {
+            d.check().map(said)
+        }),
+        tool("ideas", "The reader's map of ideas, from everything they read.", &nothing, &[], |d, _| {
+            ideas(&d.library).map(said)
+        }),
+        tool(
+            "propose",
+            "Propose ideas for the reader's map.",
+            &json!({"ideas": list_of(&idea())}),
+            &["ideas"],
+            |d, g| d.propose(json!({"ideas": g.part("ideas")})).map(said),
+        ),
+    ]
+}
+
+fn for_papers() -> Vec<Tool> {
+    let pages = json!({"type": "string", "description": "for example 1-5 or 3,7"});
+    vec![
+        tool(
+            "text",
+            "The text of the paper, to read and to quote from.",
+            &json!({"pages": pages, "paper": paper()}),
+            &["pages"],
+            |d, g| g.at(d, |d| d.text(Some(g.text("pages")))).map(said),
+        ),
+        tool(
+            "find",
+            "Test a quote without saving it, and get its page and box.",
+            &json!({"quote": text(), "page": number(), "paper": paper()}),
+            &["quote"],
+            |d, g| g.at(d, |d| d.find(g.text("quote"), g.number("page"))).map(said),
+        ),
+        tool(
+            "picture",
+            "See a page, or a box of it at twice the size. One pixel of a whole page is one point.",
+            &json!({"page": number(), "box": corners(), "paper": paper()}),
+            &["page"],
+            |d, g| {
+                let bounds = serde_json::from_value(g.part("box")).ok();
+                g.at(d, |d| d.picture(g.number("page").unwrap_or(0), bounds)).map(Output::Picture)
+            },
+        ),
+        tool(
+            "references",
+            "The list of references, with what is known about each and which are in the library.",
+            &json!({}),
+            &[],
+            |d, _| d.references().map(said),
+        ),
+        tool(
+            "fetch",
+            "Get one reference: its PDF when it is free, or else its abstract.",
+            &json!({"number": number()}),
+            &["number"],
+            |d, g| d.fetch(g.number("number").unwrap_or(0)).map(said),
+        ),
+    ]
+}
+
+fn for_topics() -> Vec<Tool> {
+    vec![
+        tool(
+            "search",
+            "Search the public register of books and papers.",
+            &json!({"words": text()}),
+            &["words"],
+            |_, g| registers::search_as_text(g.text("words")).map(said),
+        ),
+        tool(
+            "source",
+            "Add books, papers or pages to the list that the reader sees. Every address is opened and checked.",
+            &json!({"sources": list_of(&source())}),
+            &["sources"],
+            |d, g| d.source(g.part("sources")).map(said),
+        ),
+    ]
+}
+
+pub fn all(shelf: Shelf) -> Vec<Tool> {
+    let mut tools = for_all(shelf);
+    tools.extend(match shelf {
+        Shelf::Papers => for_papers(),
+        Shelf::Topics => for_topics(),
+    });
+    tools
+}
+
+/// Runs a tool. A refusal is an answer that the model can act on.
+pub fn run(desk: &Desk, name: &str, arguments: &Value, patience: Option<Duration>) -> Result<Output> {
+    let none = Map::new();
+    let fields = arguments.as_object().unwrap_or(&none);
+    let Some(tool) = all(desk.reading.info.shelf).into_iter().find(|t| t.name == name) else {
+        return refuse(format!("There is no tool {name} here"));
+    };
+    for needed in tool.arguments["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if !fields.contains_key(needed) {
+            return refuse(format!("{name} needs {needed}"));
+        }
+    }
+    (tool.action)(desk, &Given { fields, patience })
+}

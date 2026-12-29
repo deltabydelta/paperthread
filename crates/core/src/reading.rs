@@ -1,0 +1,518 @@
+//! One reading: a paper with its PDF, or a topic without one. It holds the notes and the conversation.
+use crate::error::{Result, all, refuse};
+use crate::notes::{
+    BoxDraft, Kind, Link, Note, NoteDraft, Point, PointDraft, QuoteDraft, Searched, Source, SourceDraft, Verdict,
+};
+use crate::references::{self, References};
+use crate::talk::{Talk, Who};
+use crate::text::{PaperText, Words, numbers_missing};
+use crate::{markdown, pdf, store};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::cell::OnceCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+const MIN_BOX_POINTS: f32 = 8.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shelf {
+    Papers,
+    Topics,
+}
+
+impl Shelf {
+    pub fn folder(self) -> &'static str {
+        match self {
+            Self::Papers => "papers",
+            Self::Topics => "topics",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfInfo {
+    pub sha256: String,
+    pub pages: usize,
+    /// The name the file had when it was opened.
+    pub file: String,
+}
+
+/// The file of another kind that the PDF was made from. It lies beside the PDF.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Original {
+    /// original.docx
+    pub file: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Info {
+    pub shelf: Shelf,
+    pub title: String,
+    pub opened: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<PdfInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<Original>,
+    /// The DOI on the first page. An empty one means that none was found there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doi: Option<String>,
+    /// The paper whose reference it is, when it came that way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub came_with: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Notes {
+    next: usize,
+    notes: Vec<Note>,
+}
+
+impl Default for Notes {
+    fn default() -> Self {
+        Self { next: 1, notes: Vec::new() }
+    }
+}
+
+/// The words of the PDF, kept beside it so that it is read once.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Cache {
+    /// Grows when the way of reading changes, so that old files are read again.
+    pub version: u32,
+    pub sha256: String,
+    pub words: Words,
+}
+
+pub(crate) const CACHE_VERSION: u32 = 1;
+
+#[derive(Debug)]
+pub struct Added {
+    pub ids: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+pub struct Reading {
+    pub dir: PathBuf,
+    pub info: Info,
+    text: OnceCell<(String, PaperText)>,
+}
+
+impl Reading {
+    pub fn load(dir: &Path) -> Result<Self> {
+        match store::read_json(&dir.join("reading.json"))? {
+            Some(info) => Ok(Self { dir: dir.to_owned(), info, text: OnceCell::new() }),
+            None => refuse(format!("There is no reading in {}. Use the open command first.", dir.display())),
+        }
+    }
+
+    /// Its folder name.
+    pub fn name(&self) -> &str {
+        self.dir.file_name().and_then(|n| n.to_str()).unwrap_or_default()
+    }
+
+    /// Its address inside the library, such as papers/smith-2020.
+    pub fn path(&self) -> String {
+        format!("{}/{}", self.info.shelf.folder(), self.name())
+    }
+
+    pub fn pdf(&self) -> PathBuf {
+        self.dir.join("paper.pdf")
+    }
+
+    pub fn talk(&self) -> Talk {
+        Talk::new(&self.dir)
+    }
+
+    /// The text of the PDF and the checksum of the file as it is now.
+    fn read_text(&self) -> Result<&(String, PaperText)> {
+        if let Some(text) = self.text.get() {
+            return Ok(text);
+        }
+        if self.info.shelf == Shelf::Topics {
+            return refuse("A topic has no PDF. Point to a source instead.");
+        }
+        let file = self.pdf();
+        let bytes = std::fs::read(&file).map_err(crate::Error::file(&file))?;
+        let sha256 = store::sha256(&bytes);
+        let path = self.dir.join("words.json");
+        let kept: Option<Cache> = store::read_json(&path).unwrap_or_default();
+        let words = match kept {
+            Some(c) if c.sha256 == sha256 && c.version == CACHE_VERSION => c.words,
+            _ => {
+                let cache = Cache { version: CACHE_VERSION, sha256: sha256.clone(), words: pdf::read_words(&file)? };
+                store::write_json(&path, &cache)?;
+                cache.words
+            }
+        };
+        Ok(self.text.get_or_init(|| (sha256, PaperText::new(words))))
+    }
+
+    pub fn text(&self) -> Result<&PaperText> {
+        self.read_text().map(|(_, text)| text)
+    }
+
+    /// The DOI that its first page prints. Older libraries learn it when it is first asked for.
+    pub fn own_doi(&self) -> Result<Option<String>> {
+        let doi = match &self.info.doi {
+            Some(doi) => doi.clone(),
+            None if self.info.shelf == Shelf::Topics => String::new(),
+            None => {
+                let doi = first_doi(self.text()?);
+                store::write_json(
+                    &self.dir.join("reading.json"),
+                    &Info { doi: Some(doi.clone()), ..self.info.clone() },
+                )?;
+                doi
+            }
+        };
+        Ok(Some(doi).filter(|d| !d.is_empty()))
+    }
+
+    /// The list of references, and the places in the text that point to it.
+    pub fn references(&self) -> Result<References> {
+        Ok(References::read(self.text()?))
+    }
+
+    // -------------------------------------------------------------------------- evidence
+
+    pub fn quote_link(&self, quote: &str, page: Option<usize>) -> Result<Link> {
+        let place = self.text()?.find(quote, page)?;
+        Ok(Link::Quote { page: place.page, text: place.text, rects: place.rects, paper: None })
+    }
+
+    /// Another paper of the same library.
+    pub fn other(&self, path: &str) -> Result<Self> {
+        let folder = path.strip_prefix("papers/").filter(|name| store::is_slug(name));
+        let (Some(name), Some(root)) = (folder, self.dir.ancestors().nth(2)) else {
+            return refuse(format!("'{path}' is no paper of the library. Its address looks like papers/smith-2020"));
+        };
+        Self::load(&root.join("papers").join(name)).or_else(|_| refuse(format!("The library has no {path}")))
+    }
+
+    /// Makes a link in another paper, or in this one when none is named.
+    fn link_in(&self, paper: Option<&str>, make: impl Fn(&Self) -> Result<Link>) -> Result<Link> {
+        let Some(path) = paper.filter(|p| *p != self.path()) else { return make(self) };
+        if self.info.shelf == Shelf::Topics {
+            return refuse("A topic points to sources, not into a PDF");
+        }
+        Ok(match make(&self.other(path)?)? {
+            Link::Quote { page, text, rects, .. } => Link::Quote { page, text, rects, paper: Some(path.to_owned()) },
+            Link::Box { page, label, rects, .. } => Link::Box { page, label, rects, paper: Some(path.to_owned()) },
+            link @ Link::Source { .. } => link,
+        })
+    }
+
+    pub fn box_link(&self, draft: &BoxDraft) -> Result<Link> {
+        let text = self.text()?;
+        let &BoxDraft { page, bounds, ref label, .. } = draft;
+        let Some(&[w, h]) = page.checked_sub(1).and_then(|p| text.pages.get(p)) else {
+            return refuse(format!("The paper has no page {page}"));
+        };
+        let [x0, y0, x1, y1] = bounds;
+        if !(0.0 <= x0 && x0 < x1 && x1 <= w + 1.0 && 0.0 <= y0 && y0 < y1 && y1 <= h + 1.0) {
+            return refuse(format!(
+                "Box {bounds:?} is not inside page {page}, which is {w:.0} by {h:.0} points (left, top, right, bottom, \
+                 from the top left corner)"
+            ));
+        }
+        if (x1 - x0).min(y1 - y0) < MIN_BOX_POINTS {
+            return refuse(format!("Box {bounds:?} is too small to see"));
+        }
+        if !is_printed(text, label, page) {
+            let printed = printed_part(label);
+            return refuse(format!(
+                "\"{printed}\" is not printed on page {page}. A label starts with words that are printed there; your \
+                 own words may follow a comma (\"Table 2, second row\")"
+            ));
+        }
+        Ok(Link::Box { page, label: label.clone(), rects: vec![text.fractions(page, bounds)], paper: None })
+    }
+
+    fn source_link(&self, id: &str) -> Result<Link> {
+        if self.sources()?.iter().any(|s| s.id == id) {
+            Ok(Link::Source { id: id.to_owned() })
+        } else {
+            refuse(format!("There is no source {id}. Add it with the source command first."))
+        }
+    }
+
+    /// All printed words under a link, to compare its numbers with the statement.
+    fn words_under(&self, link: &Link) -> Result<String> {
+        Ok(match link {
+            Link::Quote { text, .. } => text.clone(),
+            Link::Box { page, label, rects, paper } => {
+                let there = paper.as_deref().map(|p| self.other(p)).transpose()?;
+                format!("{label} {}", there.as_ref().unwrap_or(self).text()?.words_in(*page, rects[0]))
+            }
+            Link::Source { .. } => String::new(),
+        })
+    }
+
+    // -------------------------------------------------------------------------- notes
+
+    fn load_notes(&self) -> Result<Notes> {
+        Ok(store::read_json(&self.dir.join("notes.json"))?.unwrap_or_default())
+    }
+
+    fn save_notes(&self, notes: &Notes) -> Result<()> {
+        store::write_json(&self.dir.join("notes.json"), notes)?;
+        store::write(&self.dir.join("notes.md"), markdown::notes(&self.info, &notes.notes, &self.sources()?).as_bytes())
+    }
+
+    pub fn notes(&self) -> Result<Vec<Note>> {
+        Ok(self.load_notes()?.notes)
+    }
+
+    fn build(&self, id: String, draft: &Value, warnings: &mut Vec<String>) -> Result<Note> {
+        let draft: NoteDraft = match serde_json::from_value(draft.clone()) {
+            Ok(draft) => draft,
+            Err(e) => return refuse(format!("A note has the wrong form: {e}")),
+        };
+        let heading = draft.heading.trim().to_owned();
+        if heading.is_empty() {
+            return refuse("A note needs a heading: the reader's words, the question, or the point missed");
+        }
+        let paper = self.info.shelf == Shelf::Papers;
+        match (draft.kind, draft.verdict) {
+            (Kind::Said, None) => {
+                let last = if paper { "not_in_paper" } else { "unsure" };
+                return refuse(format!("'{heading}': a 'said' note needs a verdict (correct, partly, wrong, {last})"));
+            }
+            (Kind::Said, Some(Verdict::Unsure)) if paper => {
+                return refuse(format!("'{heading}': the verdict unsure is for topics. A paper has not_in_paper"));
+            }
+            (Kind::Said, Some(Verdict::NotInPaper)) if !paper => {
+                return refuse(format!("'{heading}': the verdict not_in_paper is for papers. A topic has unsure"));
+            }
+            (Kind::Said, Some(_)) | (_, None) => {}
+            (_, Some(_)) => return refuse(format!("'{heading}': only a 'said' note has a verdict")),
+        }
+        if draft.points.is_empty() {
+            return refuse(format!("'{heading}' has no points"));
+        }
+        let points = all(draft.points.iter().map(|p| self.point(p, &heading, warnings)))?;
+        let mut searched = Vec::new();
+        if draft.verdict == Some(Verdict::NotInPaper) {
+            if draft.searched.is_empty() {
+                return refuse(format!(
+                    "'{heading}': say what was searched for, for example \"searched\": [\"biopsy\", \"histology\"]"
+                ));
+            }
+            let text = self.text()?;
+            searched.extend(draft.searched.iter().map(|term| {
+                let (count, pages) = text.count(term);
+                Searched { term: term.clone(), count, pages }
+            }));
+        } else if draft.kind != Kind::Question && !points.iter().any(|p| !p.outside && !p.links.is_empty()) {
+            if paper {
+                return refuse(format!("'{heading}' rests on no quote from the paper"));
+            }
+            if draft.verdict.is_some_and(|v| v != Verdict::Unsure) {
+                warnings.push(format!("No source backs this yet: '{heading}'"));
+            }
+        }
+        let by = self.talk().name()?;
+        Ok(Note { id, added: store::now(), by, kind: draft.kind, heading, verdict: draft.verdict, points, searched })
+    }
+
+    fn point(&self, draft: &PointDraft, heading: &str, warnings: &mut Vec<String>) -> Result<Point> {
+        let text = draft.text.trim().to_owned();
+        if text.is_empty() {
+            return refuse(format!("'{heading}' has a point without text"));
+        }
+        let quotes = draft.quotes.iter().map(|q| match q {
+            QuoteDraft::Text(text) => self.quote_link(text, None),
+            QuoteDraft::At { text, page, paper } => self.link_in(paper.as_deref(), |r| r.quote_link(text, *page)),
+        });
+        let boxes = draft.boxes.iter().map(|b| self.link_in(b.paper.as_deref(), |r| r.box_link(b)));
+        let sources = draft.sources.iter().map(|s| self.source_link(s));
+        let links = all(quotes.chain(boxes).chain(sources))?;
+        if draft.outside {
+            return Ok(Point { text, outside: true, links }); // links of an own calculation show its numbers
+        }
+        if links.is_empty() {
+            let (what, whose) = match self.info.shelf {
+                Shelf::Papers => ("quote or box", "the paper"),
+                Shelf::Topics => ("source", "a source"),
+            };
+            return refuse(format!(
+                "'{text}' has no {what}. Link it, or mark it \"outside\": true if it does not come from {whose}"
+            ));
+        }
+        if self.info.shelf == Shelf::Papers {
+            let evidence = all(links.iter().map(|l| self.words_under(l)))?.join(" ");
+            for number in numbers_missing(&text, &evidence) {
+                warnings.push(format!("The number {number} is in the statement but not in its evidence: \"{text}\""));
+            }
+        }
+        Ok(Point { text, outside: false, links })
+    }
+
+    /// Checks every note, then saves all of them or none. Accepts one note, a list, or {"notes": [...]}.
+    pub fn add_notes(&self, input: Value, reader_asked: bool) -> Result<Added> {
+        let drafts = match input {
+            Value::Object(mut o) if o.contains_key("notes") => o.remove("notes").unwrap_or_default(),
+            other => other,
+        };
+        let drafts = if let Value::Array(list) = drafts { list } else { vec![drafts] };
+        let _lock = store::lock(&self.dir)?;
+        let mut state = self.load_notes()?;
+        let mut warnings = Vec::new();
+        let first = state.next;
+        let built =
+            all(drafts.iter().enumerate().map(|(k, d)| self.build(format!("n{}", first + k), d, &mut warnings)))?;
+        let spoken = state.notes.iter().chain(&built).any(|n| n.kind == Kind::Said);
+        if !spoken && !reader_asked && built.iter().any(|n| matches!(n.kind, Kind::Missed | Kind::Summary)) {
+            return refuse(
+                "The reader has not said yet what they think. Wait for that, or pass --reader-asked if they asked for \
+                 this without saying anything first",
+            );
+        }
+        let ids = built.iter().map(|n| n.id.clone()).collect();
+        state.next += built.len();
+        state.notes.extend(built);
+        self.save_notes(&state)?;
+        Ok(Added { ids, warnings })
+    }
+
+    pub fn replace_note(&self, id: &str, draft: &Value) -> Result<Added> {
+        let _lock = store::lock(&self.dir)?;
+        let mut state = self.load_notes()?;
+        let mut warnings = Vec::new();
+        let i = position(&state, id)?;
+        state.notes[i] = self.build(id.to_owned(), draft, &mut warnings)?;
+        self.save_notes(&state)?;
+        Ok(Added { ids: vec![id.to_owned()], warnings })
+    }
+
+    pub fn remove_note(&self, id: &str) -> Result<()> {
+        let _lock = store::lock(&self.dir)?;
+        let mut state = self.load_notes()?;
+        let i = position(&state, id)?;
+        state.notes.remove(i);
+        self.save_notes(&state)
+    }
+
+    // -------------------------------------------------------------------------- sources of a topic
+
+    pub fn sources(&self) -> Result<Vec<Source>> {
+        Ok(store::read_json(&self.dir.join("sources.json"))?.unwrap_or_default())
+    }
+
+    /// Adds books, papers or pages. `confirm` opens an address and says whether the title stands there.
+    pub fn add_sources(&self, input: Value, confirm: impl Fn(&str, &str) -> bool) -> Result<Vec<Source>> {
+        if self.info.shelf == Shelf::Papers {
+            return refuse("Sources belong to a topic. A paper is its own source.");
+        }
+        let list = if let Value::Array(list) = input { list } else { vec![input] };
+        let drafts = all(list.into_iter().map(|v| match serde_json::from_value::<SourceDraft>(v) {
+            Err(e) => refuse(format!("A source has the wrong form: {e}")),
+            Ok(d) if d.title.trim().is_empty() || d.why.trim().is_empty() => {
+                refuse("A source needs its title and one sentence on what it is good for (\"why\")")
+            }
+            Ok(d) if !d.url.starts_with("https://") && !d.url.starts_with("http://") => {
+                refuse(format!("'{}' needs a web address that can be opened", d.title))
+            }
+            Ok(d) => Ok(d),
+        }))?;
+        // the addresses are opened before the lock, because that can take long
+        let checked: Vec<(SourceDraft, bool)> = drafts
+            .into_iter()
+            .map(|d| {
+                let ok = confirm(&d.url, &d.title);
+                (d, ok)
+            })
+            .collect();
+        let _lock = store::lock(&self.dir)?;
+        let mut sources = self.sources()?;
+        let mut added = Vec::new();
+        for (SourceDraft { title, authors, year, url, why }, confirmed) in checked {
+            if let Some(known) = sources.iter().find(|s| s.url == url) {
+                added.push(known.clone());
+                continue;
+            }
+            let id = format!("s{}", sources.len() + 1);
+            let source = Source { id, title, authors, year, url, why, confirmed };
+            sources.push(source.clone());
+            added.push(source);
+        }
+        store::write_json(&self.dir.join("sources.json"), &sources)?;
+        Ok(added)
+    }
+
+    // -------------------------------------------------------------------------- checks
+
+    /// Compares every saved link with the PDF as it is now. Returns the number of links and the problems.
+    pub fn check(&self) -> Result<(usize, Vec<String>)> {
+        let mut problems = Vec::new();
+        let (sources, notes) = (self.sources()?, self.notes()?);
+        let all: Vec<(&Note, &Link)> =
+            notes.iter().flat_map(|n| n.points.iter().flat_map(|p| &p.links).map(move |l| (n, l))).collect();
+        // the papers that the links lead into, each read once
+        let mut others: HashMap<&str, Option<Self>> = HashMap::new();
+        for path in all.iter().filter_map(|(_, l)| l.paper()) {
+            others.entry(path).or_insert_with(|| self.other(path).ok());
+        }
+        let mut texts: HashMap<Option<&str>, &PaperText> = HashMap::new();
+        let named = others.iter().map(|(path, r)| (Some(*path), r.as_ref()));
+        for (path, reading) in named.chain([(None, Some(self))]) {
+            let Some(reading) = reading.filter(|r| r.info.shelf == Shelf::Papers) else { continue };
+            let (sha256, text) = reading.read_text()?;
+            if reading.info.pdf.as_ref().is_some_and(|pdf| pdf.sha256 != *sha256) {
+                problems.push(format!("The PDF file of \"{}\" has changed since it was opened", reading.info.title));
+            }
+            texts.insert(path, text);
+        }
+        for (note, link) in &all {
+            let wrong = match (link, texts.get(&link.paper())) {
+                (Link::Quote { page, text, rects, .. }, Some(paper)) => {
+                    let found = *page <= paper.pages.len()
+                        && paper.runs(text, Some(*page)).into_iter().any(|run| {
+                            let place = paper.place(run);
+                            place.page == *page && place.text == *text && place.rects == *rects
+                        });
+                    (!found).then(|| format!("page {page} no longer has \"{text}\" there"))
+                }
+                (Link::Box { page, label, .. }, Some(paper)) => {
+                    (!is_printed(paper, label, *page)).then(|| format!("\"{label}\" is no longer on page {page}"))
+                }
+                (Link::Source { id }, _) => {
+                    (!sources.iter().any(|s| s.id == *id)).then(|| format!("the source {id} is gone"))
+                }
+                (_, None) => Some(match link.paper() {
+                    Some(path) => format!("the paper {path} is gone"),
+                    None => "a topic cannot hold a link to a PDF".to_owned(),
+                }),
+            };
+            problems.extend(wrong.map(|w| format!("{}: {w}", note.id)));
+        }
+        Ok((all.len(), problems))
+    }
+
+    /// Everything the reader wrote here, for the check that an idea is in their own words.
+    pub fn reader_words(&self) -> Result<String> {
+        let said = self.talk().messages()?.into_iter().filter(|m| m.from == Who::Reader).map(|m| m.text);
+        let headings = self.notes()?.into_iter().filter(|n| n.kind == Kind::Said).map(|n| n.heading);
+        Ok(said.chain(headings).collect::<Vec<_>>().join("\n"))
+    }
+}
+
+/// The DOI on the first page, or an empty text.
+pub(crate) fn first_doi(text: &PaperText) -> String {
+    let words: Vec<&str> = text.words.iter().take_while(|w| w.page == 1).map(|w| w.text.as_str()).collect();
+    references::doi(&words.join(" ")).unwrap_or_default()
+}
+
+fn position(state: &Notes, id: &str) -> Result<usize> {
+    state.notes.iter().position(|n| n.id == id).map_or_else(|| refuse(format!("There is no note {id}")), Ok)
+}
+
+fn printed_part(label: &str) -> &str {
+    label.split(',').next().unwrap_or(label)
+}
+
+fn is_printed(text: &PaperText, label: &str, page: usize) -> bool {
+    text.count(printed_part(label)).1.contains(&page)
+}

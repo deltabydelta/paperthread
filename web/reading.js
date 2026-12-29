@@ -1,0 +1,260 @@
+// Notes on the left, the evidence on the right, and a thread from a statement to what it rests on.
+import { $, ask, make, smooth, takeDrops, verdict } from "./common.js";
+import { setUpDivider } from "./divider.js";
+import { drawProposals, setUpProposals } from "./proposals.js";
+import { isShown, setUpSide, tellNews, turnTo } from "./side.js";
+import { drawTalk, setUpTalk } from "./talk.js";
+
+const POLL_MS = 2000;
+const API = location.pathname.replace(/^\/read\//, "/api/");
+const PATH = location.pathname.replace(/^\/read\//, "");
+const IS_PAPER = PATH.startsWith("papers/");
+const SECTIONS = [["said", "What you said"], ["missed", "What you missed"],
+                  ["question", "Your questions"], ["summary", "In plain language"]];
+
+let links = [];        // every link in reading order: {key, noteId, button, type, and the link itself}
+let active = null;     // key of the chosen link
+let drawn = "";        // the notes now on the page, as text
+let seen = null;       // stamps of notes already shown, null before the first load
+let ready = false;     // the evidence can be shown
+let helper = "the helper";   // the name of the model that is chosen now
+
+// ---------------------------------------------------------------- choosing a link
+
+/** Shows on both sides which link is chosen, and moves nothing. */
+function mark(key) {
+  active = key;
+  for (const l of links) l.button.setAttribute("aria-current", String(l.key === key));
+  evidence.draw(links, active);
+  moveThread();
+}
+
+function choose(key, { from = "notes" } = {}) {
+  mark(key);
+  const link = links.find(l => l.key === key);
+  if (!link) return;
+  history.replaceState(null, "", "#" + link.noteId);
+  if (from !== "evidence") evidence.show(link);
+  if (from === "notes") return;
+  turnTo("notes");
+  link.button.scrollIntoView({ block: "center", behavior: smooth() });
+}
+
+function step(by) {
+  if (!links.length) return;
+  const i = links.findIndex(l => l.key === active);
+  const next = i < 0 ? (by > 0 ? 0 : links.length - 1) : Math.min(Math.max(i + by, 0), links.length - 1);
+  choose(links[next].key, { from: "keys" });
+}
+
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("textarea, input")) return;
+  if (e.key === "j") step(1);
+  else if (e.key === "k") step(-1);
+  else if (e.key === "Escape") choose(null);
+});
+
+function showNote(id) {
+  turnTo("notes");
+  document.getElementById(id)?.scrollIntoView({ block: "start", behavior: smooth() });
+  const link = links.find(l => l.noteId === id);
+  if (link) choose(link.key);
+}
+
+function openFromAddress() {
+  const id = location.hash.slice(1);
+  const link = links.find(l => l.noteId === id);
+  if (link && ready) choose(link.key, { from: "address" });
+  else if (/^n\d+$/.test(id)) {
+    turnTo("notes");
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }
+}
+addEventListener("hashchange", openFromAddress);
+
+// ---------------------------------------------------------------- the thread
+
+function placeThread() {
+  const svg = $("thread");
+  const link = links.find(l => l.key === active);
+  const end = link && isShown("notes") && evidence.place(link);
+  svg.classList.toggle("shown", !!end);
+  if (!end) return;
+  const notes = $("notes").getBoundingClientRect(), from = link.button.getBoundingClientRect();
+  const within = (v, box) => Math.min(Math.max(v, box.top + 6), box.bottom - 6);
+  const start = { x: from.right, y: from.top + Math.min(from.height / 2, 24) };
+  const s = within(start.y, notes), t = within(end.y, end.frame), ex = Math.max(end.x, end.frame.left + 6);
+  const bend = Math.max((ex - start.x) * 0.45, 30);
+  $("thread-line").setAttribute("d", `M${start.x} ${s}C${start.x + bend} ${s} ${ex - bend} ${t} ${ex} ${t}`);
+  for (const [id, x, y] of [["thread-start", start.x, s], ["thread-end", ex, t]]) {
+    $(id).setAttribute("cx", x);
+    $(id).setAttribute("cy", y);
+  }
+  svg.classList.toggle("away", s !== start.y || t !== end.y);   // one end is scrolled out of sight
+}
+
+let waiting = false;
+function moveThread() {
+  if (waiting) return;
+  waiting = true;
+  requestAnimationFrame(() => { waiting = false; placeThread(); });
+}
+$("notes").addEventListener("scroll", moveThread, { passive: true });
+addEventListener("resize", moveThread);
+
+// ---------------------------------------------------------------- the notes
+
+function linkButton(link, key, noteId, sources) {
+  let words, at;
+  const page = `${link.paper ? `${references.nameOf(link.paper)}, ` : ""}page ${link.page}`;
+  if (link.type === "quote") [words, at] = [make("q", { textContent: link.text }), page];
+  else if (link.type === "box") [words, at] = [make("span", { className: "spot", textContent: link.label }), page];
+  else [words, at] = [make("span", { className: "spot", textContent: sources.get(link.id)?.title ?? link.id }), link.id];
+  const button = make("button", { type: "button", className: "link", onclick: () => choose(key) },
+    words, make("span", { className: "at", textContent: at }));
+  links.push({ ...link, key, noteId, button });
+  return button;
+}
+
+function pointItem(point, id, note, sources) {
+  const text = make("p", { textContent: point.text });
+  const spots = (point.links ?? []).map((l, i) => linkButton(l, `${id}.${i}`, note.id, sources));
+  if (!point.outside) return make("li", {}, text, ...spots);
+  const who = note.by ?? "the helper";
+  const whose = !IS_PAPER ? `No source yet: added by ${who}`
+    : spots.length ? `Not said in the paper: worked out by ${who} from` : `Not from the paper: added by ${who}`;
+  return make("li", { className: "outside" }, text, make("small", { textContent: whose }), ...spots);
+}
+
+function times({ term, count, pages }) {
+  return `“${term}” ${count === 0 ? "not found" : `found on page ${pages.join(", ")}`}`;
+}
+
+function noteArticle(note, isNew, sources) {
+  const title = note.kind === "said" ? `“${note.heading}”` : note.heading;
+  return make("article", { className: "note", id: note.id },
+    make("h3", {}, make("span", { className: "note-name", textContent: note.id }), title, isNew ? make("span", { className: "new", textContent: "New" }) : null),
+    verdict(note.verdict),
+    make("ul", { className: "points" }, ...note.points.map((p, i) => pointItem(p, `${note.id}.${i}`, note, sources))),
+    note.searched?.length ? make("p", { className: "searched",
+      textContent: `Searched the whole text: ${note.searched.map(times).join("; ")}.` }) : null);
+}
+
+function drawNotes({ notes, sources }) {
+  const stamp = n => n.id + n.added;
+  const fresh = seen ? notes.filter(n => !seen.has(stamp(n))) : [];
+  seen = new Set(notes.map(stamp));
+  links = [];
+  const known = new Map(sources.map(s => [s.id, s]));
+  $("sections").replaceChildren(...SECTIONS.flatMap(([kind, title]) => {
+    const chosen = notes.filter(n => n.kind === kind);
+    return chosen.length ? [make("section", {}, make("h2", { textContent: title }),
+      ...chosen.map(n => noteArticle(n, fresh.includes(n), known)))] : [];
+  }));
+  $("empty").hidden = notes.length > 0;
+  $("keys").hidden = links.length === 0;
+  const button = $("fresh");
+  if (fresh.length) {
+    tellNews("notes");
+    button.textContent = fresh.length === 1 ? "Show the new note" : `Show the ${fresh.length} new notes`;
+    button.onclick = () => {
+      document.getElementById(fresh[0].id).scrollIntoView({ block: "start", behavior: smooth() });
+      button.hidden = true;
+    };
+  }
+  button.hidden = fresh.length === 0;
+  mark(links.some(l => l.key === active) ? active : null);
+}
+
+function drawKept(ideas) {
+  $("kept").hidden = ideas.length === 0;
+  $("kept").replaceChildren(make("h2", { textContent: "On your map" }), make("ul", { className: "names" },
+    ...ideas.map(i => make("li", {}, make("a", { href: `/#${encodeURIComponent(i.name)}`, textContent: i.title })))));
+}
+
+function welcome() {
+  const lines = IS_PAPER
+    ? ["Read the paper first.", "Then write or say in the conversation what you took from it. Your own words are best, in any order.",
+       "Each point you make will appear here, checked against the paper and linked to the sentence it rests on. What you missed comes after that.",
+       "You can also ask a question while you read."]
+    : ["Say what you know.", "Explain the topic in the conversation, in your own words, as you would to a friend. It does not have to be complete.",
+       "Each point you make will appear here, checked and linked to something you can read. What is missing comes after that.",
+       "You can also begin with a question."];
+  $("empty").replaceChildren(...lines.map((t, i) => make("p", { className: i ? "" : "empty-lead", textContent: t })));
+  $("words").placeholder = IS_PAPER ? "What did you take from the paper? Or ask a question." : "What do you know about it? Or ask a question.";
+  $("done").textContent = IS_PAPER ? "I am done with this paper" : "I am done for now";
+}
+
+function complain(text) {
+  $("problem").hidden = !text;
+  $("problem").textContent = text ?? "";
+}
+
+let lastAsked = 0, lost = true;      // lost: the page has no answer of the program
+async function refresh() {
+  const mine = ++lastAsked;
+  let now;
+  try {
+    now = await ask(API);
+  } catch {
+    lost = true;
+    return complain("This page has lost its connection to the program. Everything is saved. Open Paperthread again to go on.");
+  }
+  if (mine !== lastAsked) return;                 // a later answer is on its way
+  if (lost) complain(null);                       // what an action has to say stays
+  lost = false;
+  document.title = now.reading.title;
+  $("title").textContent = now.reading.title;
+  $("made-from").hidden = !now.reading.made_from;
+  $("made-from").textContent = `Made from ${now.reading.made_from}. Its layout can differ here.`;
+  evidence.fill?.(now.sources);
+  const text = JSON.stringify([now.notes, now.sources]);
+  if (text !== drawn) {
+    const place = $("notes").scrollTop;
+    drawNotes(now);
+    $("notes").scrollTop = place;
+    if (!drawn) openFromAddress();
+    drawn = text;
+  }
+  drawProposals(now.proposals);
+  drawKept(now.ideas);
+  helper = now.engine.name;
+  drawTalk(now);
+  await references?.refresh(now.cited);
+}
+
+// ---------------------------------------------------------------- how the room is shared
+
+const desk = $("desk"), side = $("side");
+setUpDivider({ id: "divider", on: desk, value: "--split", keep: "split", less: "ArrowLeft", more: "ArrowRight",
+  share: e => 100 * e.clientX / innerWidth, now: () => 100 * side.offsetWidth / innerWidth });
+setUpDivider({ id: "height", on: side, value: "--talk", keep: "talk", less: "ArrowDown", more: "ArrowUp",
+  share: e => { const box = side.getBoundingClientRect(); return 100 * (box.bottom - e.clientY) / box.height; },
+  now: () => 100 * $("talk").offsetHeight / side.offsetHeight });
+setUpSide(moveThread);           // after the lines: they measure how both parts share the side
+new ResizeObserver(moveThread).observe($("notes"));
+
+// ---------------------------------------------------------------- start
+
+const references = IS_PAPER ? await import("./references/state.js") : null;
+const pane = { moved: moveThread, pick: link => choose(link.key, { from: "evidence" }) };
+const evidence = IS_PAPER
+  ? (await import("./paper.js")).openPaper({ ...pane, main: PATH, cite: (await import("./references/card.js")).showCard, turned: references.turned,
+      ready: () => { ready = true; openFromAddress(); } })
+  : (await import("./sources.js")).openSources(pane);
+if (!IS_PAPER) ready = true;
+
+welcome();
+setUpTalk({ api: API, refresh, showNote, showPassage: about => evidence.show({ ...about, type: "quote" }), isPaper: IS_PAPER });
+setUpProposals({ api: API, refresh, showNote });
+if (IS_PAPER) {
+  await import("./references/list.js");
+  (await import("./references/tabs.js")).setUpTabs(evidence.turnTo);
+  await references.setUp({ evidence, main: PATH, tell: complain }).catch(e => complain(e.message));
+  (await import("./marked.js")).setUpMarked({ evidence, scroller: $("scroller"), api: API, helper: () => helper,
+    sent: () => { turnTo("conversation"); return refresh(); } });
+}
+takeDrops(text => complain(text), references && ((file, target) => references.addFile(file, target.closest("[data-entry]")?.dataset.entry)));
+await refresh();
+setInterval(refresh, POLL_MS);
+evidence.opened.catch(e => complain(`The PDF could not be shown: ${e.message}`));

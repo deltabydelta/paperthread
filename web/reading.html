@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paperthread</title>
+<link rel="icon" href="/web/icon.svg">
+<link rel="stylesheet" href="/web/vendor/pdfjs/pdf_viewer.css">
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/reading.js"></script>
+</head>
+<body class="reading">
+<main class="desk" id="desk">
+  <div class="side" id="side" data-shows="both">
+  <nav class="side-bar">
+    <a class="home" href="/"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4l-6 6 6 6"/></svg>Your map</a>
+    <span class="side-tabs" id="side-tabs" role="group" aria-label="What this side shows">
+      <button type="button" value="notes" title="The notes alone">Notes</button>
+      <button type="button" value="conversation" title="The conversation alone">Conversation</button>
+      <button type="button" value="both" title="The notes above the conversation">Both</button>
+    </span>
+  </nav>
+  <section class="notes" id="notes" aria-label="Notes" tabindex="-1">
+    <header class="notes-head">
+      <h1 id="title"></h1>
+      <p class="quiet" id="made-from" hidden></p>
+      <p class="problem" id="problem" role="status">Opening. If this message stays, this browser is too old for the page.</p>
+    </header>
+    <button type="button" class="fresh" id="fresh" hidden></button>
+    <section id="proposals" hidden></section>
+    <div id="sections"></div>
+    <div class="empty" id="empty" hidden></div>
+    <section id="kept" hidden></section>
+    <p class="keys" id="keys" hidden>Press <kbd>J</kbd> or <kbd>K</kbd> to step through the links, <kbd>Esc</kbd> to let go.</p>
+  </section>
+
+  <div class="divider level" id="height" role="separator" aria-orientation="horizontal" aria-label="Height of the conversation" title="Pull this line up or down" tabindex="0"></div>
+
+  <form class="talk" id="talk" aria-label="Conversation">
+    <ol class="lines" id="lines" tabindex="0" aria-label="What was said" hidden></ol>
+    <p class="state" id="state" role="status"></p>
+    <pre class="trouble" id="trouble" hidden></pre>
+    <button type="button" id="again" hidden></button>
+    <div id="writing">
+      <textarea id="words" rows="2" aria-label="Your words"></textarea>
+      <div class="talk-bar">
+        <button type="button" id="speak" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18"/></svg><span>Speak</span></button>
+        <button type="submit" id="send" title="Enter sends. Shift and Enter make a new line." disabled>Send</button>
+        <button type="button" class="plain" id="done"></button>
+        <span class="really" id="really" hidden>The ideas for your map come next. <button type="button" id="finish">Yes, I am done</button> <button type="button" id="stay">Go on</button></span>
+      </div>
+      <p class="hint" id="hint" role="status"></p>
+    </div>
+  </form>
+  </div>
+
+  <div class="divider" id="divider" role="separator" aria-orientation="vertical" aria-label="Width of the notes" title="Pull this line to the left or right" tabindex="0"></div>
+
+  <section class="paper" id="paper" aria-label="The paper" hidden>
+    <div class="bar">
+      <span class="tabs" id="tabs" role="group" aria-label="Open papers"></span>
+      <span class="zoom">
+        <span id="where"></span>
+        <button type="button" id="references" aria-expanded="false" aria-controls="list" hidden></button>
+        <button type="button" id="smaller" aria-label="Smaller">&minus;</button>
+        <button type="button" id="fit">Fit width</button>
+        <button type="button" id="larger" aria-label="Larger">+</button>
+      </span>
+    </div>
+    <div class="frame">
+      <div id="scroller" tabindex="0"><div id="viewer" class="pdfViewer"></div></div>
+      <aside class="list" id="list" aria-label="References" tabindex="-1" hidden></aside>
+    </div>
+  </section>
+  <section class="sources" id="sources" aria-label="Books and papers for this topic" tabindex="0" hidden></section>
+</main>
+<svg class="thread" id="thread" aria-hidden="true"><path id="thread-line"/><circle id="thread-start" r="4"/><circle id="thread-end" r="4"/></svg>
+</body>
+</html>
