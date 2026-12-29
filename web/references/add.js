@@ -1,4 +1,4 @@
-// The sheet behind "+ Add": what can be put beside the paper that is read.
+// The sheets above the PDF: what can be put beside the paper that is read or into the project, and the papers of a large project.
 import { waysToAdd } from "../add.js";
 import { ask, button, facts, make } from "../common.js";
 import { floating } from "../floating.js";
@@ -13,8 +13,8 @@ function others({ readings }) {
     .sort((a, b) => a.only_cited - b.only_cited || b.opened.localeCompare(a.opened));
 }
 
-function library(papers) {
-  if (!papers.length) return [make("p", { className: "quiet", textContent: "Every paper of your library is open here." })];
+/** A list to choose a paper from, with a field that narrows it down. */
+function choice(papers) {
   const seek = make("input", { type: "search", placeholder: "Find a paper", ariaLabel: "Find a paper", autocomplete: "off" });
   const list = make("ul", { className: "rows" });
   const row = r => {
@@ -29,6 +29,14 @@ function library(papers) {
   };
   seek.oninput();
   return [seek, list];
+}
+
+const library = papers => papers.length ? choice(papers) : [make("p", { className: "quiet", textContent: "Every paper of your library is open here." })];
+
+/** All papers of the project. */
+export function showPapers(box) {
+  sheet.fill(...choice(referencesOf(mainPaper()).beside));
+  sheet.show(box);
 }
 
 /** `box` is the place of the button, which may be drawn anew while the library answers. */

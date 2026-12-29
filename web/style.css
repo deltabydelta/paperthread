@@ -41,7 +41,7 @@ button { font: inherit; color: inherit; }
 .home { display: inline-flex; align-items: center; gap: 4px; color: var(--thread); font-weight: 600; font-size: 15px; text-decoration: none; }
 .home:hover { text-decoration: underline; }
 .home svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.dropping::after { content: "Drop the file to open it"; position: fixed; inset: 14px; z-index: 20; display: grid; place-items: center; font-size: 28px; font-weight: 600; background: rgb(246 249 250 / .93); border: 3px dashed var(--thread); border-radius: 12px; }
+.dropping::after { content: "Drop the file or the folder to open it"; position: fixed; inset: 14px; z-index: 20; display: grid; place-items: center; font-size: 28px; font-weight: 600; background: rgb(246 249 250 / .93); border: 3px dashed var(--thread); border-radius: 12px; }
 
 /* ---- notes ---- */
 .side { display: grid; grid-template: auto minmax(0, 1fr) 10px auto / minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--sheet); }
@@ -56,7 +56,10 @@ button { font: inherit; color: inherit; }
 .notes h1 { font-size: 22px; line-height: 1.25; font-weight: 600; margin: 0 0 6px; text-wrap: balance; overflow-wrap: anywhere; }
 .notes h2 { font-size: 20px; font-weight: 600; margin: 40px 0 14px; }
 .fresh { position: sticky; top: 0; z-index: 2; border: 0; border-radius: 6px; background: var(--thread); color: #fff; padding: 6px 14px; cursor: pointer; margin-top: 8px; }
-.problem { background: #fbe4e1; border-left: 4px solid var(--wrong); padding: 10px 14px; margin: 12px 0 0; }
+.problem { background: #fbe4e1; border-left: 4px solid var(--wrong); padding: 10px 14px; margin: 12px 0 0; overflow-wrap: anywhere; }
+.problem.calm { background: var(--sheet); border-color: var(--thread); }
+.problem ul { margin: 6px 0 0; padding-left: 20px; }
+.problem .choices { margin-top: 10px; }
 .empty { margin-top: 36px; max-width: 44ch; }
 .empty-lead { font-size: 26px; font-weight: 600; line-height: 1.2; margin: 0 0 12px; }
 .keys { margin-top: 44px; color: var(--quiet); font-size: 15px; }
@@ -292,10 +295,10 @@ kbd { font: 600 14px var(--voice); border: 1px solid var(--rule); border-radius:
 #graph:active { cursor: grabbing; }
 .node { cursor: pointer; outline: none; }
 .node text { font: 600 15px var(--voice); fill: var(--ink); paint-order: stroke; stroke: var(--desk); stroke-width: 5px; stroke-linejoin: round; }
-.node.paper text, .node.topic text { font: 400 14.5px var(--print); fill: var(--quiet); }
+.node:is(.paper, .project, .topic) text { font: 400 14.5px var(--print); fill: var(--quiet); }
 .node circle { fill: var(--thread); stroke: var(--desk); stroke-width: 3; }
 .node.unchecked circle { fill: var(--desk); stroke: var(--thread); }
-.node.paper rect { fill: var(--evidence-on); stroke: var(--desk); stroke-width: 3; }
+.node:is(.paper, .project) rect { fill: var(--evidence-on); stroke: var(--desk); stroke-width: 3; }
 .node.topic rect { fill: #fff; stroke: var(--quiet); stroke-width: 2; }
 .node:hover :is(circle, rect), .node:focus-visible :is(circle, rect) { stroke: var(--ink); stroke-width: 3; }
 .node.on :is(circle, rect) { stroke: var(--ink); stroke-width: 4; }
@@ -319,6 +322,7 @@ kbd { font: 600 14px var(--voice); border: 1px solid var(--rule); border-radius:
 .key:not(:first-child) { margin-left: 12px; }
 .key.idea { border-radius: 50%; background: var(--thread); }
 .key.paper { border-radius: 3px; background: var(--evidence-on); }
+.key.project { border-radius: 3px; background: var(--evidence-on); box-shadow: 2px -2px 0 0 var(--desk), 4px -4px 0 0 var(--evidence-on); margin-right: 4px; }
 .key.cites { width: 22px; height: 0; border-top: 3px dotted var(--ink); opacity: .6; }
 .key.topic { border-radius: 3px; background: #fff; border: 2px solid var(--quiet); }
 

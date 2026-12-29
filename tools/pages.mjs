@@ -2,9 +2,9 @@
 // Needs Node 22 or later and Google Chrome (or CHROME=/path/to/a/chromium). Builds nothing: run cargo build first.
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { browser, sleep } from "./chrome.mjs";
 import { pdf } from "./sample.mjs";
 
@@ -497,6 +497,107 @@ try {
   await page.go(`${base}/`);
   await page.until("the start page", `document.querySelectorAll(".node").length === 7`);
 
+  // a folder of PDFs as one project
+  const folderOf = (name, papers) => {
+    for (const [path, lines] of Object.entries(papers)) {
+      const file = join(home, name, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, pdf([text(lines)]));
+    }
+    return join(home, name);
+  };
+  const trees = folderOf("Trees and tubes", { "10 Jones 2021.pdf": ["Tubes that pulse", "", "A pulse raised the loss in thin tubes by one fifth."],
+    "2 Smith 2020.pdf": ["Tubes at rest", "", "Without a pulse the thin tubes held most of the resistance."],
+    "old/Lee 2019.pdf": ["A first tree", "", "The first tree of glass had only nine tubes in it."],
+    "scan.pdf": ["7"], ".hidden.pdf": ["Nobody should ever see this hidden paper."] });
+  writeFileSync(join(trees, "list.txt"), "This is a list and no paper.");
+  /** Presses the button and answers the window that asks for a folder. */
+  const pickFolder = async folder => {
+    await page.js(`HTMLInputElement.prototype.click = function () { window.asking = this; };
+      [...document.querySelectorAll("#ways button")].find(b => b.textContent === "Open a folder").click()`);
+    const { result } = await page.send("Runtime.evaluate", { expression: "window.asking" });
+    await page.send("DOM.setFileInputFiles", { files: [folder], objectId: result.objectId });
+  };
+  const told = `document.querySelector("#problem").innerText`, pressed = name => page.js(`[...document.querySelectorAll("#problem button")].find(b => b.textContent === ${JSON.stringify(name)}).click()`);
+  await pickFolder(folderOf("Empty", { "old/.hidden.pdf": ["Nobody should ever see this hidden paper."] }));
+  await page.until("the answer to a folder without a PDF", `${told}.includes("There is no PDF in")`);
+  await pickFolder(folderOf("Many", Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`${i}.pdf`, [`Paper ${i} of a very large folder`]]))));
+  await page.until("the question about a large folder", `${told}.includes("This folder has 31 PDFs, 1 MB together")`);
+  await page.picture("21-many");
+  await pressed("Not now");
+  await page.js(`(await import("/web/common.js")).teller(document.querySelector("#problem"))("Adding 3 of 12: 10 Jones 2021.pdf", "calm")`);
+  await page.picture("21-busy");
+  await page.js(`(await import("/web/common.js")).teller(document.querySelector("#problem"))(null)`);
+  check("a large folder is only added when the reader says so", await page.js(`return document.querySelector("#problem").hidden`) && !run(["list"]).includes("very large"));
+  await pickFolder(trees);
+  await page.until("what became of the folder", `${told}.includes("3 of 4 PDFs are in the project")`);
+  check("a scan is named with the reason", await page.js(`return ${told}.includes("scan.pdf has no readable text")`));
+  await page.picture("22-folder");
+  await pressed("Open the project");
+  await page.until("the project", `location.pathname === "/read/projects/trees-and-tubes" && document.querySelector(".textLayer")?.textContent.includes("Tubes at rest")`);
+  const project = "projects/trees-and-tubes", tabNames = () => page.js(`return [...document.querySelectorAll(".tab button:first-child")].map(b => b.textContent).join()`);
+  await page.until("its tabs", `document.querySelectorAll(".tab").length === 3`);
+  check("every paper has a tab, in the order of the folder", await tabNames() === "2 Smith 2020,10 Jones 2021,Lee 2019");
+  check("the reader goes first here too", await page.js(`return document.querySelector("#empty").innerText.startsWith("Read the papers first.") && document.querySelector("#done").textContent === "I am done with this project"`));
+  await page.picture("23-project");
+  await page.js(`const w = document.querySelector("#words"); w.value = "Thin tubes matter in both papers."; w.dispatchEvent(new Event("input")); document.querySelector("#send").click()`);
+  await page.until("the words about the project", `document.querySelector("#lines").innerText.includes("in both papers")`);
+  const quoted = (words, paper) => ({ text: words, paper });
+  run(["add", project], { notes: [
+    { kind: "said", heading: "Thin tubes matter in both papers.", verdict: "correct", points: [
+      { text: "Smith 2020 found it without a pulse.", quotes: [quoted("Without a pulse the thin tubes held most of the resistance", "papers/2-smith-2020")] },
+      { text: "Jones 2021 found it with a pulse.", quotes: [quoted("A pulse raised the loss in thin tubes by one fifth", "papers/10-jones-2021")] }] },
+    { kind: "said", heading: "They tested blood.", verdict: "not_in_paper", searched: ["blood", "pulse"], points: [{ text: "Lee 2019 used glass, and names no fluid.",
+      quotes: [quoted("The first tree of glass had only nine tubes in it", "papers/lee-2019")] }] }] });
+  await page.until("the notes of the project", `document.querySelectorAll(".note").length === 2`);
+  check("each statement says which paper it rests on", await page.js(`return [...document.querySelectorAll(".link .at")].map(a => a.textContent).join("; ")`)
+    === "2 Smith 2020, page 1; 10 Jones 2021, page 1; Lee 2019, page 1");
+  check("a search names the papers that have the word", await page.js(`return document.querySelector("#n2").innerText.includes("Not in the papers")
+    && document.querySelector("#n2 .searched").textContent === "Searched all papers: “blood” not found; “pulse” found in 2 Smith 2020, 10 Jones 2021."`));
+  await page.js(`document.querySelectorAll("#n1 .link")[1].click()`);
+  await page.until("the other paper with its sentence", `document.querySelector(".tab.on").innerText.startsWith("10 Jones") && document.querySelector(".marks .on") && ${isDrawn}`);
+  await page.picture("24-two-papers");
+  await page.js(`[...document.querySelectorAll(".tab")].at(-1).querySelector(".close").click()`);
+  await page.until("two papers in the project", `document.querySelectorAll(".tab").length === 2`);
+  await page.js(`document.querySelectorAll("#n2 .link")[0].click()`);
+  await page.until("the sentence in the paper that was taken out", `document.querySelector(".textLayer")?.textContent.includes("only nine tubes") && document.querySelector(".marks .on")`);
+  await page.click(".tab .close");
+  await page.until("one paper in the project", `document.querySelectorAll(".tab").length === 1`);
+  check("the last paper stays", await page.js(`return !document.querySelector(".tab .close")`) && await tabNames() === "10 Jones 2021");
+  await page.click("#tabs .more");
+  await page.until("the papers for the project", `document.querySelector(".pick li")`);
+  await page.js(`[...document.querySelectorAll(".pick li button")].find(b => b.firstChild.textContent === "Review 2024").click()`);
+  await page.until("the citations of a paper in a project", `document.querySelectorAll(".tab").length === 2 && document.querySelectorAll(".marks .cite").length === 3`);
+  run(["propose", project], { ideas: [{ title: "Thin tubes matter always", words: "Thin tubes matter in both papers.", notes: ["n1"] }] });
+  await page.until("the idea from two papers", `document.querySelectorAll(".proposal").length === 1`);
+  await page.click(".proposal .main");
+  await page.until("the idea kept", `document.querySelector("#proposals").hidden`);
+
+  await page.go(`${base}/`);
+  await page.until("the project on the map", `document.querySelectorAll(".node.project").length === 1`);
+  check("the start page has a list of projects, and the papers of a project are folded", await page.js(`const h = [...document.querySelectorAll("#lists h2")].find(h => h.textContent === "Projects");
+    return h.nextSibling.innerText.includes("2 papers, 2 notes") && [...document.querySelectorAll("#lists summary")].some(s => s.textContent === "1 paper of a project, not read alone")`));
+  await page.picture("25-start");
+  await page.js(`location.hash = encodeURIComponent(${JSON.stringify(project)})`);
+  await page.until("the page of the project", `document.querySelector("#one h1")?.textContent === "Trees and tubes"`);
+  check("it lists its papers", await page.js(`const t = document.querySelector("#one").innerText; return t.includes("Its papers") && t.includes("10 Jones 2021") && t.includes("Open the project")`));
+
+  // a folder that is dropped, with more papers than there is room for tabs
+  const ten = folderOf("Ten papers", Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`Paper ${i + 1}.pdf`, [`This is paper ${i + 1} of the ten`]])));
+  for (const type of ["dragEnter", "dragOver", "dragOver", "drop"]) {
+    await page.send("Input.dispatchDragEvent", { type, x: 300, y: 300, data: { items: [], files: [ten], dragOperationsMask: 1 } });
+    await sleep(300);                      // Chrome drops only where the page has agreed to take it
+  }
+  await page.until("the dropped folder as a project", `location.pathname === "/read/projects/ten-papers" && document.querySelector("#tabs .more")`);
+  check("many papers have one tab and a list", await tabNames() === "Paper 1" && await page.js(`return document.querySelector("#tabs .more").textContent`) === "All 10 papers");
+  await page.click("#tabs .more");
+  await page.until("the list of papers", `document.querySelectorAll(".pick li").length === 10`);
+  await page.picture("26-many-papers");
+  await page.js(`[...document.querySelectorAll(".pick li button")].find(b => b.firstChild.textContent === "Paper 7").click()`);
+  await page.until("the seventh paper", `document.querySelector(".textLayer")?.textContent.includes("paper 7 of the ten") && document.querySelector(".tab.on").innerText.startsWith("Paper 7")`);
+  await page.go(`${base}/`);
+  await page.until("the start page again", `document.querySelectorAll(".node").length === 9`);
+
   // another model
   await page.js(`const c = document.querySelector("#engine-choice"); c.value = "local 0"; c.dispatchEvent(new Event("change"))`);
   await page.until("a model of this computer", `document.querySelector("#problem").textContent === "Saved."`);
@@ -536,7 +637,7 @@ try {
   check("nothing is imported twice", await page.js(`return document.getElementById("import").disabled`));
   page.errors.length = errors;          // without a window the program refuses to look
 
-  const refused = ["name=Too+short.txt", "name=old.doc"];       // on purpose, see above
+  const refused = ["name=Too+short.txt", "name=old.doc", "name=scan.pdf"];       // on purpose, see above
   const known = page.errors.filter(e => !e.includes("favicon") && !refused.some(r => e.includes(r)));
   check(`no error in the browser ${known.join("; ")}`, known.length === 0);
   console.log(`${passed} checks passed`);

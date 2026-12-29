@@ -47,6 +47,16 @@ computer, and the text would then go to a model, so no picture is read.
 **A link between two papers is stored once and read from both sides.** It stands in the `cited.json` of the paper where it
 was made. Writing it twice would mean two files that can disagree. Taking it away looks at both.
 
+**A folder of PDFs becomes a project.** A project is a reading like a paper or a topic, with one conversation, one set of notes and one
+helper. It has no PDF. Its papers are papers of the library like all others, and the project only names them, so a paper can
+be in two projects, keeps its own notes, and is stored once. Every quote in a project says which paper it comes from, and the
+program refuses one that does not. The helper cannot read thirty papers at once, so it gets two tools for a project: a list of
+the papers with their first words, and a search that says in which papers and on which pages a word stands. It then reads
+what it needs. The same folder opened again finds its project by the title and a paper that both have, and adds what is new.
+The page sends one file after the other, so the reader sees how far it is, and a scan stops nobody: it is named with the
+reason. More than 30 PDFs are only added after a question, because a folder is quickly chosen by mistake. Papers that came
+with a folder and were never read alone are kept off the map and folded in the list, as fetched references are.
+
 **Whisper writes down speech, on this computer.** The first version used Apple's recognition. It wrote "mint pomer pressure"
 for "mean pulmonary pressure", and it hung on an empty recording. Compared on 2026-12-26 with 144 recordings, 6 sentences
 from the field spoken by 12 machine voices, with and without background noise. Six of the voices belong to other languages
@@ -104,6 +114,7 @@ line always means something.
 **Plain files.** `papers/<name>/` holds `paper.pdf`, `reading.json`, `notes.json`, `talk.jsonl`, `sources.json` and
 `cited.json` (the references that were looked up, the links to other papers, and the papers that lie beside it).
 A paper that was made from another kind of file has that file as `original.docx`, `original.md` and so on.
+`projects/<name>/` holds the same without `paper.pdf`, and its `cited.json` names its papers.
 `ideas/<name>.json` holds an idea. Beside them the program writes Markdown for people and for other programs. The same
 file is recognised by its checksum, so opening it again brings the notes back.
 

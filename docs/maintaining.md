@@ -22,11 +22,12 @@ A layer asks only the one above it in this table. When a change needs two layers
 | what a note must have | `core/notes.rs` |
 | how the list of references and the citations are read | `core/references.rs` |
 | what is remembered about cited papers, and links between papers | `core/cited.rs` |
+| projects: several papers as one | `core/project.rs`, `app/desk/project.rs`, `web/folder.js` |
 | ideas and the map | `core/ideas.rs`, `core/overview.rs`; `web/map.js`, `web/layout.js` |
 | the commands of Claude, GPT and Gemini | the list `PRESETS` in `core/engine.rs` |
 | a model that is only an address | `app/service.rs` |
 | models of this computer | `app/local.rs` |
-| what a helper can do | the table in `app/tools.rs`; its instructions in `app/guide/` |
+| what a helper can do | the table in `app/tools.rs`; its instructions in `app/guide/`, one for each shelf, with shared parts |
 | when helpers start and end | `app/helpers.rs` |
 | the public registers | `app/registers/`, one file for each |
 | getting references in the background | `app/errands.rs` |
@@ -36,7 +37,7 @@ A layer asks only the one above it in this table. When a change needs two layers
 | the page of a paper | `web/reading.js` puts together `paper.js` (the PDF), `talk.js`, `marked.js` and `references/`; the lines to pull are `divider.js` |
 | what the left side shows, and the dot for news | `web/side.js`. What a press leads to is brought into sight with `turnTo`, what comes by itself only with `tellNews` |
 | the start page | `web/home.js`, `web/engine.js` |
-| the ways to add a document | `web/add.js`; the sheet behind "+ Add" in `web/references/add.js` |
+| the ways to add a document | `web/add.js`, a folder in `web/folder.js`, what is dropped in `web/drops.js`; the sheet behind "+ Add" in `web/references/add.js` |
 
 ## How to add
 

@@ -86,7 +86,11 @@ pub struct Point {
 pub struct Searched {
     pub term: String,
     pub count: usize,
+    /// Empty for a project, where a page number alone says nothing.
     pub pages: Vec<usize>,
+    /// Only for a project: the papers that have the word.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub papers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

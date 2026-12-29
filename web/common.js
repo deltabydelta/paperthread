@@ -32,10 +32,11 @@ const VERDICTS = {
   unsure: ["Not settled yet", "M7 7.5a3 3 0 1 1 4.2 2.7c-.8.4-1.2 1-1.2 1.9M10 15.5v.1"],
 };
 
-export function verdict(kind) {
+/** `several`: in a project the note is about all its papers. */
+export function verdict(kind, several = false) {
   if (!VERDICTS[kind]) return null;
   const [word, path] = VERDICTS[kind];
-  return make("p", { className: `verdict ${kind}` }, icon(path), word);
+  return make("p", { className: `verdict ${kind}` }, icon(path), several ? word.replace("the paper", "the papers") : word);
 }
 
 /** Asks the program. With an order it changes something. A refusal arrives as an Error with plain words. */
@@ -86,25 +87,13 @@ export function sendsWithEnter(box, form) {
   });
 }
 
-/** A file can be dropped anywhere on a page. It opens, unless `take` does something else with it. */
-export function takeDrops(tell, take = null) {
-  const has = e => [...(e.dataTransfer?.types ?? [])].includes("Files");
-  addEventListener("dragover", e => {
-    if (!has(e)) return;
-    e.preventDefault();
-    document.body.classList.add("dropping");
-  });
-  addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dropping"); });
-  addEventListener("drop", async e => {
-    if (!has(e)) return;
-    e.preventDefault();
-    document.body.classList.remove("dropping");
-    const [file] = e.dataTransfer.files;
-    if (!file) return;
-    tell(`Opening ${file.name}.`);
-    try { await (take ?? openFile)(file, e.target); } catch (problem) { tell(problem.message); }
-  });
-}
+/** Shows what the program has to say: a text or a list of texts and nodes. Nothing hides the place. `manner` is "calm" when
+ *  nothing went wrong. */
+export const teller = node => (content, manner = "") => {
+  node.hidden = !content;
+  node.className = `problem ${manner}`;
+  node.replaceChildren(...[content ?? ""].flat());
+};
 
 export function day(stamp) {
   const date = new Date(stamp);
@@ -113,5 +102,6 @@ export function day(stamp) {
 
 export const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** "8 pages, 12 notes" */
-export const facts = ({ pages, notes }) => [pages ? count(pages, "page", "pages") : null, count(notes, "note", "notes")].filter(Boolean).join(", ");
+/** "8 pages, 12 notes", or for a project "5 papers, 12 notes" */
+export const facts = ({ shelf, beside, pages, notes }) => [shelf === "projects" ? count(beside.length, "paper", "papers") : null,
+  pages ? count(pages, "page", "pages") : null, notes === undefined ? null : count(notes, "note", "notes")].filter(Boolean).join(", ");

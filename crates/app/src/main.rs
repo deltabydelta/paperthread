@@ -34,7 +34,7 @@ use std::process::ExitCode;
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
-    /// The folder that holds all papers, topics and ideas [default: the folder "knowledge" in your home folder]
+    /// The folder that holds all papers, projects, topics and ideas [default: the folder "knowledge" in your home folder]
     #[arg(long, env = "PAPERTHREAD_LIBRARY")]
     library: Option<PathBuf>,
     #[command(subcommand)]
@@ -43,7 +43,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Open a PDF. The library keeps its own copy, so the original can stay where it is or be deleted
+    /// Open a PDF, or a folder of PDFs as one project. The library keeps its own copies, so the originals can stay where
+    /// they are or be deleted
     Open {
         pdf: PathBuf,
         /// A short title, such as "Smith 2020"
@@ -60,7 +61,7 @@ pub enum Command {
     },
     /// Pass on what the reader said somewhere else, such as in a chat, word for word. Text on standard input
     Say { reading: String },
-    /// List all papers and topics
+    /// List all papers, projects and topics
     List,
     /// Show or choose the model that helps
     Engine {
@@ -99,6 +100,14 @@ pub enum Command {
     References { reading: String },
     /// For the helper: get one reference, its PDF when it is free or else its abstract
     Fetch { reading: String, number: usize },
+    /// For the helper: list the papers of a project, with the first words of each
+    Papers { reading: String },
+    /// For the helper: find the papers of a project that have these words
+    Look {
+        reading: String,
+        #[arg(required = true)]
+        words: Vec<String>,
+    },
     /// For the helper: print the text of a paper
     Text {
         reading: String,

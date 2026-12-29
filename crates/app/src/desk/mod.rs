@@ -1,5 +1,6 @@
-//! What a helper can do with one paper or topic. The commands, the tools of a model and the tests all come through here,
+//! What a helper can do with one paper, project or topic. The commands, the tools of a model and the tests all come through here,
 //! and what these actions answer tells the helper what to do next.
+mod project;
 mod references;
 
 use crate::registers;
@@ -10,6 +11,7 @@ use paperthread_core::talk::{Heard, Message};
 use paperthread_core::text::list;
 use paperthread_core::{Library, Result, markdown, pdf, refuse, store};
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -30,15 +32,23 @@ impl Desk {
         let info = &self.reading.info;
         let text = match info.shelf {
             Shelf::Papers => include_str!("../../guide/paper.md"),
+            Shelf::Projects => include_str!("../../guide/project.md"),
             Shelf::Topics => include_str!("../../guide/topic.md"),
         };
         let how =
             if call.is_some() { include_str!("../../guide/commands.md") } else { include_str!("../../guide/tools.md") };
+        let paper = if info.shelf == Shelf::Projects { "papers/smith-2020".into() } else { self.reading.path() };
+        let papers = self.reading.papers().map_or(0, |papers| papers.len());
         text.replace("{how}", how)
+            .replace("{checking}", include_str!("../../guide/checking.md"))
+            .replace("{form}", include_str!("../../guide/form.md"))
+            .replace("{mistakes}", include_str!("../../guide/mistakes.md"))
             .replace("{loop}", include_str!("../../guide/loop.md"))
             .replace("{ideas}", include_str!("../../guide/ideas.md"))
             .replace("{call}", call.unwrap_or_default())
             .replace("{ref}", &self.reading.path())
+            .replace("{paper}", &paper)
+            .replace("{count}", &counted(papers, "paper"))
             .replace("{title}", &info.title)
             .replace("{pages}", &info.pdf.as_ref().map_or(0, |p| p.pages).to_string())
     }
@@ -70,9 +80,7 @@ impl Desk {
     }
 
     pub fn picture(&self, page: usize, part: Option<[f32; 4]>) -> Result<PathBuf> {
-        if self.reading.info.pdf.is_none() {
-            return refuse("A topic has no PDF");
-        }
+        self.reading.text()?; // says why there is no page to show
         let folder = self.reading.dir.join(".pictures");
         store::make_folder(&folder)?;
         let out = folder.join(format!("page-{page}{}.png", if part.is_some() { "-box" } else { "" }));
@@ -134,12 +142,17 @@ impl Desk {
     fn report(&self, added: &Added) -> Result<String> {
         let mut out = Vec::new();
         for note in self.reading.notes()?.iter().filter(|n| added.ids.contains(&n.id)) {
-            let pages = note.points.iter().flat_map(|p| &p.links).filter_map(|l| match l {
-                Link::Quote { page, .. } | Link::Box { page, .. } => Some(*page),
-                Link::Source { .. } => None,
-            });
-            let pages: std::collections::BTreeSet<usize> = pages.collect();
-            let place = if pages.is_empty() { String::new() } else { format!("(page {}) ", list(&pages)) };
+            let mut places: BTreeMap<Option<&str>, BTreeSet<usize>> = BTreeMap::new();
+            for link in note.points.iter().flat_map(|p| &p.links) {
+                if let Link::Quote { page, paper, .. } | Link::Box { page, paper, .. } = link {
+                    places.entry(paper.as_deref()).or_default().insert(*page);
+                }
+            }
+            let place = |(paper, pages): (&Option<&str>, &BTreeSet<usize>)| {
+                format!("{}page {}", paper.map_or(String::new(), |p| format!("{p}, ")), list(pages))
+            };
+            let places: Vec<String> = places.iter().map(place).collect();
+            let place = if places.is_empty() { String::new() } else { format!("({}) ", places.join("; ")) };
             out.push(format!("SAVED {}  {place}{}", note.id, note.heading));
         }
         out.extend(added.warnings.iter().map(|w| format!("CHECK THIS: {w}")));
@@ -218,6 +231,11 @@ pub fn ideas(library: &Library) -> Result<String> {
         idea.questions.iter().for_each(|q| out += &format!("  open question: {}\n", q.text));
     }
     Ok(out)
+}
+
+/// "1 page" or "8 pages"
+fn counted(number: usize, what: &str) -> String {
+    format!("{number} {what}{}", if number == 1 { "" } else { "s" })
 }
 
 /// "3" or "2-5,8" or "4-", kept inside the paper.

@@ -40,7 +40,12 @@ pub fn run(library: Library, command: Command) -> Result<()> {
     let desk = |reading: &str| Desk::new(library.clone(), reading);
     let answer = match command {
         Command::Open { pdf, name, how } => {
-            return show(&library, &library.open_file(&pdf, name.as_deref())?, how.no_window);
+            if !pdf.is_dir() {
+                return show(&library, &library.open_file(&pdf, name.as_deref())?, how.no_window);
+            }
+            let opened = library.open_folder(&pdf, name.as_deref())?;
+            opened.problems.iter().for_each(|problem| eprintln!("LEFT OUT: {problem}"));
+            return show(&library, &opened.project, how.no_window);
         }
         Command::Topic { title, how } => return show(&library, &library.open_topic(&title)?, how.no_window),
         Command::List => {
@@ -57,6 +62,8 @@ pub fn run(library: Library, command: Command) -> Result<()> {
         Command::Guide { reading } => desk(&reading)?.guide(Some(&call(&library.root, &program()))),
         Command::References { reading } => desk(&reading)?.references()?,
         Command::Fetch { reading, number } => desk(&reading)?.fetch(number)?,
+        Command::Papers { reading } => desk(&reading)?.papers()?,
+        Command::Look { reading, words } => desk(&reading)?.look(&words)?,
         Command::Text { reading, pages } => desk(&reading)?.text(pages.as_deref())?,
         Command::Find { reading, quote, page } => desk(&reading)?.find(&quote, page)?,
         Command::Picture { reading, page, part } => {

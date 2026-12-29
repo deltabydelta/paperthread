@@ -42,14 +42,33 @@ const IDEAS = { ideas: [
   { title: "A lid beats a thick wall", words: "A lid helps more than a thick wall.", notes: ["n1", "n2"],
     links: [{ to: "Steam carries the heat away", why: "The lid keeps the steam in, and the steam takes most of the heat." }] }] };
 
+/** Two papers in a folder, for the picture of a project. */
+const PROJECT = { said: "A lid always beats a thick wall. Both papers tested tea.",
+  reply: "Your first point holds only in still air, see n1. In wind the two are level. The second paper used coffee, see n2.",
+  notes: { notes: [
+    { kind: "said", heading: "A lid always beats a thick wall.", verdict: "partly", points: [
+      { text: "In still air both papers put the lid far ahead.", quotes: [
+        { text: "The lid alone slowed the cooling by 46 percent, the thick wall alone by 14 percent", paper: "papers/example-2025" },
+        { text: "In still air the lid slowed the cooling by 44 percent and the thick wall by 12 percent", paper: "papers/sample-2026" }] },
+      { text: "In wind Sample 2026 found them almost equal.", quotes: [
+        { text: "In wind the thick wall slowed it by 31 percent and the lid by 29 percent", paper: "papers/sample-2026" }] }] },
+    { kind: "said", heading: "Both papers tested tea.", verdict: "wrong", points: [
+      { text: "Sample 2026 tested coffee and says so.", quotes: [{ text: "We did not test tea, which has less oil on its surface than coffee", paper: "papers/sample-2026" }] }] }] } };
+
 const page = await browser(home);
 let server, helper;
 try {
-  // The paper, printed by the browser
-  await page.go(`file://${join(ROOT, "tools/film/paper.html")}`);
-  await sleep(500);
-  const file = join(home, "Example 2025.pdf");
-  writeFileSync(file, Buffer.from((await page.send("Page.printToPDF", { preferCSSPageSize: true, printBackground: true })).data, "base64"));
+  // The papers, printed by the browser
+  const folder = join(home, "Warm drinks outdoors");
+  mkdirSync(folder);
+  const print = async (source, name) => {
+    await page.go(`file://${join(ROOT, "tools/film", source)}`);
+    await sleep(500);
+    const file = join(folder, name);
+    writeFileSync(file, Buffer.from((await page.send("Page.printToPDF", { preferCSSPageSize: true, printBackground: true })).data, "base64"));
+    return file;
+  };
+  const file = await print("paper.html", "Example 2025.pdf");
   run(["engine", "use", "chat"]);
 
   // What the reader understood earlier, so that the map has something to link to
@@ -165,6 +184,20 @@ try {
   await still("map");
   runs = false;
   await camera;
+
+  // A folder with two papers
+  helper.kill();
+  await print("second.html", "Sample 2026.pdf");
+  const project = run(["open", folder, "--no-window"]);
+  run(["say", project], PROJECT.said);
+  run(["add", project], PROJECT.notes);
+  run(["reply", project], PROJECT.reply);
+  await page.go(`${base}/read/${project}`);
+  await page.until("both papers", `document.querySelectorAll(".tab").length === 2 && document.querySelectorAll(".note").length === 2`);
+  await page.js(`document.querySelectorAll("#n1 .link")[2].click()`);
+  await page.until("the sentence of the second paper", `document.querySelector(".tab.on").innerText.startsWith("Sample") && document.querySelector(".marks .on")`);
+  await sleep(1500);
+  writeFileSync(join(out, "project.png"), await page.look());
   if (page.errors.length) throw new Error(page.errors.join("\n"));
 
   // The lines below the window, as pictures

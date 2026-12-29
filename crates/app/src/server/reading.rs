@@ -1,4 +1,4 @@
-//! A paper or topic: its page, its PDF, everything the page shows, and what the reader does there.
+//! A paper, project or topic: its page, its PDF, everything the page shows, and what the reader does there.
 use super::{In, Named, Site, action, asset, run};
 use axum::Router;
 use axum::body::Bytes;

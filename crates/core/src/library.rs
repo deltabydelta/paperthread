@@ -1,4 +1,4 @@
-//! The one folder that holds every paper, topic and idea, whichever project they were opened from.
+//! The one folder that holds every paper, project, topic and idea, whichever project they were opened from.
 use crate::convert::{self, Kind};
 use crate::error::{Error, Result, refuse};
 use crate::ideas::Ideas;
@@ -28,14 +28,14 @@ impl Library {
         Ideas::new(&self.root)
     }
 
-    fn shelf(&self, shelf: Shelf) -> PathBuf {
+    pub(crate) fn shelf(&self, shelf: Shelf) -> PathBuf {
         self.root.join(shelf.folder())
     }
 
-    /// Every paper and topic, the newest first.
+    /// Every paper, project and topic, the newest first.
     pub fn readings(&self) -> Result<Vec<Reading>> {
         let mut found = Vec::new();
-        for shelf in [Shelf::Papers, Shelf::Topics] {
+        for shelf in Shelf::ALL {
             let Ok(folder) = std::fs::read_dir(self.shelf(shelf)) else { continue };
             for dir in folder.flatten().map(|e| e.path()).filter(|p| p.join("reading.json").is_file()) {
                 found.push(Reading::load(&dir)?);
@@ -47,20 +47,19 @@ impl Library {
 
     /// A reading by its address (papers/smith-2020) or by its name alone.
     pub fn find(&self, name: &str) -> Result<Reading> {
-        let (shelves, name) = match name.trim_matches('/').split_once('/') {
-            Some(("papers", rest)) => (vec![Shelf::Papers], rest),
-            Some(("topics", rest)) => (vec![Shelf::Topics], rest),
-            Some(_) => (vec![], name),
-            None => (vec![Shelf::Papers, Shelf::Topics], name),
+        let (shelf, name) = match name.trim_matches('/').split_once('/') {
+            Some((shelf, rest)) => (Some(shelf), rest),
+            None => (None, name),
         };
         if store::is_slug(name) {
-            for dir in shelves.into_iter().map(|s| self.shelf(s).join(name)) {
+            let shelves = Shelf::ALL.into_iter().filter(|s| shelf.is_none_or(|named| named == s.folder()));
+            for dir in shelves.map(|s| self.shelf(s).join(name)) {
                 if dir.join("reading.json").is_file() {
                     return Reading::load(&dir);
                 }
             }
         }
-        refuse(format!("There is no paper or topic {name} in {}", self.root.display()))
+        refuse(format!("There is no paper, project or topic {name} in {}", self.root.display()))
     }
 
     pub fn open_file(&self, file: &Path, title: Option<&str>) -> Result<Reading> {
@@ -99,8 +98,8 @@ impl Library {
             }
             return Ok(reading);
         }
-        let title = title.unwrap_or_else(|| convert::stem(file)).to_owned();
-        let name = store::free_name(&store::slug(&title), |n| shelf.join(n).exists());
+        let title = title.unwrap_or_else(|| convert::stem(file));
+        let name = store::free_name(&store::slug(title), |n| shelf.join(n).exists());
         // The folder gets its name only when everything is in it.
         let fresh = shelf.join(format!(".opening-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&fresh);
@@ -126,16 +125,7 @@ impl Library {
         let dir = shelf.join(store::slug(title));
         if !dir.join("reading.json").is_file() {
             store::make_folder(&dir)?;
-            let info = Info {
-                shelf: Shelf::Topics,
-                title: title.to_owned(),
-                opened: store::now(),
-                pdf: None,
-                original: None,
-                doi: None,
-                came_with: None,
-            };
-            store::write_json(&dir.join("reading.json"), &info)?;
+            store::write_json(&dir.join("reading.json"), &Info::new(Shelf::Topics, title))?;
         }
         Reading::load(&dir)
     }
@@ -146,7 +136,7 @@ fn fill(
     kind: Kind,
     bytes: &[u8],
     sha256: String,
-    title: String,
+    title: &str,
     file: &str,
     came_with: Option<&str>,
 ) -> Result<()> {
@@ -176,6 +166,6 @@ fn fill(
     store::write_json(&dir.join("words.json"), &cache)?;
     let doi = Some(first_doi(&PaperText::new(cache.words)));
     let came_with = came_with.map(Into::into);
-    let info = Info { shelf: Shelf::Papers, title, opened: store::now(), pdf, original, doi, came_with };
+    let info = Info { pdf, original, doi, came_with, ..Info::new(Shelf::Papers, title) };
     store::write_json(&dir.join("reading.json"), &info)
 }

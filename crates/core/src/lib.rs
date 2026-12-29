@@ -13,6 +13,7 @@ pub mod markdown;
 pub mod notes;
 pub mod overview;
 pub mod pdf;
+pub mod project;
 pub mod reading;
 pub mod references;
 pub mod store;

@@ -4,9 +4,10 @@ The words of this project. Code, documents and pages use them in this sense and 
 
 | Word | Meaning |
 |---|---|
-| **Library** | The one folder with everything: papers, topics, ideas, settings. It is `~/knowledge` if no other is named. |
-| **Shelf** | A part of the library: `papers` or `topics`. |
-| **Reading** | One paper or one topic with all that belongs to it. Its path is `papers/smith-2020`. |
+| **Library** | The one folder with everything: papers, projects, topics, ideas, settings. It is `~/knowledge` if no other is named. |
+| **Shelf** | A part of the library: `papers`, `projects` or `topics`. |
+| **Reading** | One paper, one project or one topic with all that belongs to it. Its path is `papers/smith-2020`. |
+| **Project** | Several papers with one conversation and one set of notes. It has no PDF of its own: its papers lie beside it. |
 | **Reader** | The person. |
 | **Helper** | The process that checks what the reader said. It lives for one reading and ends after a while. |
 | **Engine** | How a helper is started: a command, or a model that is only an address. |
@@ -25,7 +26,7 @@ The words of this project. Code, documents and pages use them in this sense and 
 | **Register** | A public service that knows published works: Crossref, Europe PMC, arXiv, PLOS. |
 | **Found** | What the registers know about an entry: title, abstract, address, free copies. |
 | **Errand** | The work of getting references in the background. |
-| **Beside** | A paper that is linked with the one that is read, and lies next to it as a tab. It counts for both, whichever of them it was made from. |
+| **Beside** | A paper that is linked with the one that is read, and lies next to it as a tab. In a project: one of its papers. It counts for both, whichever of them it was made from. |
 | **Document** | A file that the reader brings: a PDF, or one of another kind that becomes a PDF. |
 | **Original** | The document of another kind that the PDF of a paper was made from. |
 | **Bring in** | Save a document because of another paper, and link the two. |

@@ -1,6 +1,7 @@
 // Notes on the left, the evidence on the right, and a thread from a statement to what it rests on.
-import { $, ask, make, smooth, takeDrops, verdict } from "./common.js";
+import { $, ask, make, smooth, teller, verdict } from "./common.js";
 import { setUpDivider } from "./divider.js";
+import { takeDrops } from "./drops.js";
 import { drawProposals, setUpProposals } from "./proposals.js";
 import { isShown, setUpSide, tellNews, turnTo } from "./side.js";
 import { drawTalk, setUpTalk } from "./talk.js";
@@ -8,7 +9,27 @@ import { drawTalk, setUpTalk } from "./talk.js";
 const POLL_MS = 2000;
 const API = location.pathname.replace(/^\/read\//, "/api/");
 const PATH = location.pathname.replace(/^\/read\//, "");
-const IS_PAPER = PATH.startsWith("papers/");
+const [SHELF] = PATH.split("/");
+const HAS_PDFS = SHELF !== "topics";
+const CHECKED = "Each point you make will appear here, checked against the paper and linked to the sentence it rests on. What you missed comes after that.";
+const TEXTS = {
+  papers: {
+    welcome: ["Read the paper first.", "Then write or say in the conversation what you took from it. Your own words are best, in any order.",
+      CHECKED, "You can also ask a question while you read."],
+    ask: "What did you take from the paper? Or ask a question.", done: "I am done with this paper", starting: "reading the paper too", whole: "the paper",
+  },
+  projects: {
+    welcome: ["Read the papers first.", "Then write or say in the conversation what you took from them, from one or from all together. Your own words are best, in any order.",
+      CHECKED.replace("the paper", "the papers"), "You can also ask a question, for example where two papers disagree."],
+    ask: "What did you take from the papers? Or ask a question.", done: "I am done with this project", starting: "looking at the papers too", whole: "the papers",
+  },
+  topics: {
+    welcome: ["Say what you know.", "Explain the topic in the conversation, in your own words, as you would to a friend. It does not have to be complete.",
+      "Each point you make will appear here, checked and linked to something you can read. What is missing comes after that.", "You can also begin with a question."],
+    ask: "What do you know about it? Or ask a question.", done: "I am done for now", starting: "getting ready",
+  },
+};
+const TEXT = TEXTS[SHELF];
 const SECTIONS = [["said", "What you said"], ["missed", "What you missed"],
                   ["question", "Your questions"], ["summary", "In plain language"]];
 
@@ -121,23 +142,23 @@ function pointItem(point, id, note, sources) {
   const spots = (point.links ?? []).map((l, i) => linkButton(l, `${id}.${i}`, note.id, sources));
   if (!point.outside) return make("li", {}, text, ...spots);
   const who = note.by ?? "the helper";
-  const whose = !IS_PAPER ? `No source yet: added by ${who}`
-    : spots.length ? `Not said in the paper: worked out by ${who} from` : `Not from the paper: added by ${who}`;
+  const whose = !HAS_PDFS ? `No source yet: added by ${who}`
+    : spots.length ? `Not said in ${TEXT.whole}: worked out by ${who} from` : `Not from ${TEXT.whole}: added by ${who}`;
   return make("li", { className: "outside" }, text, make("small", { textContent: whose }), ...spots);
 }
 
-function times({ term, count, pages }) {
-  return `“${term}” ${count === 0 ? "not found" : `found on page ${pages.join(", ")}`}`;
+function times({ term, count, pages, papers }) {
+  return `“${term}” ${count === 0 ? "not found" : papers ? `found in ${papers.map(references.nameOf).join(", ")}` : `found on page ${pages.join(", ")}`}`;
 }
 
 function noteArticle(note, isNew, sources) {
   const title = note.kind === "said" ? `“${note.heading}”` : note.heading;
   return make("article", { className: "note", id: note.id },
     make("h3", {}, make("span", { className: "note-name", textContent: note.id }), title, isNew ? make("span", { className: "new", textContent: "New" }) : null),
-    verdict(note.verdict),
+    verdict(note.verdict, SHELF === "projects"),
     make("ul", { className: "points" }, ...note.points.map((p, i) => pointItem(p, `${note.id}.${i}`, note, sources))),
     note.searched?.length ? make("p", { className: "searched",
-      textContent: `Searched the whole text: ${note.searched.map(times).join("; ")}.` }) : null);
+      textContent: `Searched ${SHELF === "projects" ? "all papers" : "the whole text"}: ${note.searched.map(times).join("; ")}.` }) : null);
 }
 
 function drawNotes({ notes, sources }) {
@@ -173,22 +194,12 @@ function drawKept(ideas) {
 }
 
 function welcome() {
-  const lines = IS_PAPER
-    ? ["Read the paper first.", "Then write or say in the conversation what you took from it. Your own words are best, in any order.",
-       "Each point you make will appear here, checked against the paper and linked to the sentence it rests on. What you missed comes after that.",
-       "You can also ask a question while you read."]
-    : ["Say what you know.", "Explain the topic in the conversation, in your own words, as you would to a friend. It does not have to be complete.",
-       "Each point you make will appear here, checked and linked to something you can read. What is missing comes after that.",
-       "You can also begin with a question."];
-  $("empty").replaceChildren(...lines.map((t, i) => make("p", { className: i ? "" : "empty-lead", textContent: t })));
-  $("words").placeholder = IS_PAPER ? "What did you take from the paper? Or ask a question." : "What do you know about it? Or ask a question.";
-  $("done").textContent = IS_PAPER ? "I am done with this paper" : "I am done for now";
+  $("empty").replaceChildren(...TEXT.welcome.map((t, i) => make("p", { className: i ? "" : "empty-lead", textContent: t })));
+  $("words").placeholder = TEXT.ask;
+  $("done").textContent = TEXT.done;
 }
 
-function complain(text) {
-  $("problem").hidden = !text;
-  $("problem").textContent = text ?? "";
-}
+const complain = teller($("problem"));
 
 let lastAsked = 0, lost = true;      // lost: the page has no answer of the program
 async function refresh() {
@@ -236,25 +247,28 @@ new ResizeObserver(moveThread).observe($("notes"));
 
 // ---------------------------------------------------------------- start
 
-const references = IS_PAPER ? await import("./references/state.js") : null;
+const references = HAS_PDFS ? await import("./references/state.js") : null;
+/** The PDF that is shown first: a project begins with the first of its papers. */
+const first = SHELF === "projects" ? (await ask(`${API}/references`)).beside[0]?.path : PATH;
 const pane = { moved: moveThread, pick: link => choose(link.key, { from: "evidence" }) };
-const evidence = IS_PAPER
-  ? (await import("./paper.js")).openPaper({ ...pane, main: PATH, cite: (await import("./references/card.js")).showCard, turned: references.turned,
+const evidence = HAS_PDFS
+  ? (await import("./paper.js")).openPaper({ ...pane, main: first, cite: (await import("./references/card.js")).showCard, turned: references.turned,
       ready: () => { ready = true; openFromAddress(); } })
   : (await import("./sources.js")).openSources(pane);
-if (!IS_PAPER) ready = true;
+if (!HAS_PDFS) ready = true;
 
 welcome();
-setUpTalk({ api: API, refresh, showNote, showPassage: about => evidence.show({ ...about, type: "quote" }), isPaper: IS_PAPER });
+setUpTalk({ api: API, refresh, showNote, showPassage: about => evidence.show({ ...about, type: "quote" }), starting: TEXT.starting });
 setUpProposals({ api: API, refresh, showNote });
-if (IS_PAPER) {
+if (HAS_PDFS) {
   await import("./references/list.js");
   (await import("./references/tabs.js")).setUpTabs(evidence.turnTo);
   await references.setUp({ evidence, main: PATH, tell: complain }).catch(e => complain(e.message));
   (await import("./marked.js")).setUpMarked({ evidence, scroller: $("scroller"), api: API, helper: () => helper,
     sent: () => { turnTo("conversation"); return refresh(); } });
 }
-takeDrops(text => complain(text), references && ((file, target) => references.addFile(file, target.closest("[data-entry]")?.dataset.entry)));
+takeDrops(complain, references ? (file, target) => references.addFile(file, target.closest("[data-entry]")?.dataset.entry) : undefined);
 await refresh();
 setInterval(refresh, POLL_MS);
+if (!first) complain("The library has none of the papers of this project any more. You can add others above the empty page.");
 evidence.opened.catch(e => complain(`The PDF could not be shown: ${e.message}`));

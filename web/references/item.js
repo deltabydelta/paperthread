@@ -1,6 +1,6 @@
 // One reference: its words, what is known about it, and what can be done with it. The card and the list both use it.
 import { button, chooseFile, make } from "../common.js";
-import { act, addFile, isWanted, openBeside, referencesOf, say, visit } from "./state.js";
+import { act, addFile, isProject, isWanted, openBeside, referencesOf, say, visit } from "./state.js";
 
 const STATES = {
   here: "In your library",
@@ -20,7 +20,7 @@ function choices(entry) {
   if (isWanted(entry)) return [];
   const own = button("Add its file", () => chooseFile(f => addFile(f, number).catch(problem => say(problem.message))));
   switch (status) {
-    case "here": return [button("Open beside this paper", () => openBeside(paper.path), "main")];
+    case "here": return [button(isProject() ? "Open in this project" : "Open beside this paper", () => openBeside(paper.path), "main")];
     case "open": return [button("Get it", () => act("get", { text }), "main"), own];
     case "by_hand": return [button("Open its page", () => visit({ text }), "main"), own];
     default: return [button("Search the web", () => visit({ text }), "main"), own];

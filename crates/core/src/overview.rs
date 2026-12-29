@@ -27,9 +27,12 @@ pub struct ReadingCard {
     pub waiting: usize,
     /// It came as the reference of another paper, and the reader has not said anything about it.
     pub only_cited: bool,
+    /// It lies in a project, and the reader has not said anything about it alone.
+    pub only_in_project: bool,
     /// The papers of the library that it cites, as far as they were linked.
     pub cites: Vec<String>,
-    /// The papers that lie beside it, whichever of the two the link was made from.
+    /// The papers that lie beside it, whichever of the two the link was made from. For a project its papers, and for each
+    /// of these also the project.
     pub beside: Vec<String>,
 }
 
@@ -65,6 +68,7 @@ impl Library {
         let (mut readings, mut notes, mut beside) = (Vec::<ReadingCard>::new(), HashMap::new(), Vec::new());
         for reading in self.readings()? {
             let own = reading.notes()?;
+            let untouched = own.is_empty() && reading.talk().messages()?.is_empty();
             let waiting = ideas.proposals(&reading)?.iter().filter(|p| p.answer == Answer::Open).count();
             readings.push(ReadingCard {
                 path: reading.path(),
@@ -76,13 +80,15 @@ impl Library {
                 waiting,
                 cites: reading.cites()?,
                 beside: Vec::new(),
-                only_cited: reading.info.came_with.is_some() && own.is_empty() && reading.talk().messages()?.is_empty(),
+                only_cited: untouched && reading.info.came_with.is_some(),
+                only_in_project: untouched && reading.info.shelf == Shelf::Papers,
             });
             beside.extend(reading.beside()?.into_iter().map(|to| (reading.path(), to)));
             notes.insert(reading.path(), own);
         }
         for card in &mut readings {
             card.beside = both_ways(&beside, &card.path);
+            card.only_in_project &= card.beside.iter().any(|p| p.starts_with(Shelf::Projects.folder()));
         }
         let all = ideas.all()?;
         let mut cards = Vec::new();

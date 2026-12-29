@@ -4,7 +4,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pdf } from "./sample.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -34,6 +34,7 @@ function run(...args) {
 
 const paper = (name, ...lines) => {
   const file = join(home, `${name}.pdf`);
+  mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, pdf([lines.map((t, i) => [70, 760 - 18 * i, t])]), "latin1");
   return file;
 };
@@ -67,6 +68,14 @@ try {
     press("Open a file"), `location.pathname.startsWith("/read/papers/slow")`);
   check("a file that is chosen slowly lies beside the open paper", `/read/${open}`, paper("Beside 2023", "This one was put beside the other."),
     press("+ Add", "Choose a file"), `document.querySelector(".tabs")?.innerText.includes("Beside 2023")`);
+  const folder = dirname(paper("Two papers/First 2020", "This is the first of two papers."));
+  paper("Two papers/inside/Second 2021", "This is the second one, in a folder of its own.");
+  check("a folder that is chosen slowly opens as a project", "/", folder, press("Open a folder"),
+    `location.pathname === "/read/projects/two-papers" && document.querySelectorAll(".tab").length === 2`);
+  const pulled = dirname(paper("Pulled papers/Third 2022", "This is the first of the papers that were dropped."));
+  paper("Pulled papers/inside/Fourth 2023", "This is the other one of them.");
+  check("a folder that is dropped opens as a project", "/", pulled, "drop",
+    `location.pathname === "/read/projects/pulled-papers" && document.querySelectorAll(".tab").length === 2`);
 } finally {
   server.kill();
   await new Promise(r => setTimeout(r, 300));

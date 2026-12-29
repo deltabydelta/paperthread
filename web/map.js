@@ -1,8 +1,9 @@
-// Draws the map: ideas as circles, papers and topics as squares, links as lines that show their
+// Draws the map: ideas as circles, papers, projects and topics as squares, links as lines that show their
 // reason under the pointer, and dotted lines between papers that are linked or where one cites the other. It can be moved and zoomed.
 import { $, ask, shape } from "./common.js";
 import { layout } from "./layout.js";
 
+const KINDS = { papers: "paper", projects: "project", topics: "topic" };
 const LINE = 19, LETTER = 7.7, WIDTH = 20;       // of a label: height of a line, width of a letter, letters in a line
 let nodes = [], edges = [], places = {}, chosen = null, pick = () => {};
 let view = { x: 0, y: 0, scale: 1 }, whole = true;       // whole: the reader has not moved the map
@@ -29,15 +30,15 @@ function parts({ readings, ideas }) {
       for (const end of [idea.name, l.to]) degree.set(end, (degree.get(end) ?? 0) + 1);
     }
   }
-  const used = new Set();                 // the papers and topics that are on the map
+  const used = new Set();                 // the papers, projects and topics that are on the map
   for (const idea of ideas) {
     for (const source of new Set(idea.entries.map(e => e.source).filter(Boolean))) {
       used.add(source);
       between.push({ from: `ideas/${idea.name}`, to: source });
     }
   }
-  // papers that belong together, once the reader has worked on both: fetched ones would bury the ideas
-  const worked = new Set(readings.filter(r => !r.only_cited || used.has(r.path)).map(r => r.path));
+  // papers that belong together, once the reader has worked on both: fetched ones and those of a project would bury the ideas
+  const worked = new Set(readings.filter(r => !(r.only_cited || r.only_in_project) || used.has(r.path)).map(r => r.path));
   for (const r of readings.filter(r => worked.has(r.path))) {
     for (const other of [...r.cites, ...r.beside].filter(path => worked.has(path))) {
       const pair = [r.path, other].sort().join("\n");
@@ -49,7 +50,7 @@ function parts({ readings, ideas }) {
   }
   const marks = [...ideas.map(i => ({ id: `ideas/${i.name}`, kind: "idea", title: i.title, r: 13 + 3 * Math.min(degree.get(i.name), 6),
       unchecked: !i.entries.some(e => e.checks.length) })),
-    ...readings.filter(r => used.has(r.path)).map(r => ({ id: r.path, kind: r.shelf === "papers" ? "paper" : "topic", title: r.title, r: 10 }))];
+    ...readings.filter(r => used.has(r.path)).map(r => ({ id: r.path, kind: KINDS[r.shelf], title: r.title, r: 10 }))];
   for (const n of marks) {
     n.lines = wrap(n.title);
     n.w = Math.max(2 * n.r, LETTER * Math.max(...n.lines.map(l => l.length)));
@@ -61,7 +62,8 @@ function parts({ readings, ideas }) {
 // ---------------------------------------------------------------- drawing
 
 function drawNode(n) {
-  const mark = n.kind === "idea" ? shape("circle", { r: n.r }) : shape("rect", { x: -n.r, y: -n.r, width: 2 * n.r, height: 2 * n.r, rx: 3 });
+  const square = (x, y) => shape("rect", { x: x - n.r, y: y - n.r, width: 2 * n.r, height: 2 * n.r, rx: 3 });
+  const mark = n.kind === "idea" ? shape("circle", { r: n.r }) : n.kind === "project" ? shape("g", {}, square(3, -3), square(-2, 2)) : square(0, 0);
   const label = shape("text", { "text-anchor": "middle" },
     ...n.lines.map((l, i) => { const t = shape("tspan", { x: 0, y: n.r + LINE * (i + 1) - 1 }); t.textContent = l; return t; }));
   const title = shape("title");

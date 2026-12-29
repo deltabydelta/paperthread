@@ -1,5 +1,18 @@
 # Changes
 
+## 0.6.0 (2026-12-29)
+
+- "Open a folder" makes one project of all PDFs in a folder and in the folders inside it. You can also drop the folder on the
+  page. The project has one conversation and one set of notes for all its papers.
+- Each statement says which paper it rests on, and its link opens that paper at the sentence. When the papers do not say what
+  you said, the note names the words that were searched and the papers that have them.
+- The papers are tabs above the PDF. A project with more than eight shows a list that you can search. "+ Add" puts another paper into the
+  project, and the × takes one out. It stays in your library.
+- A PDF that cannot be read, such as a scan, is named with the reason, and the others open. Before more than 30 PDFs are added, the
+  app asks.
+- Opening the same folder again brings back the project and adds the papers that are new.
+- From the terminal: `paperthread open <folder>`.
+
 ## 0.5.2 (2026-12-29)
 
 - Enter sends what you wrote in the conversation. Shift and Enter make a new line.

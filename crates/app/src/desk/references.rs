@@ -2,6 +2,7 @@
 use super::Desk;
 use crate::errands;
 use paperthread_core::cited::{EntryCard, Status};
+use paperthread_core::reading::{Reading, Shelf};
 use paperthread_core::{Result, refuse};
 use std::fmt::Write;
 
@@ -17,15 +18,29 @@ fn line(entry: &EntryCard) -> String {
 }
 
 impl Desk {
-    /// A desk for a paper that belongs to this one: cited, citing, or open beside it. The text of a PDF could try to
-    /// lead a helper to other papers of the library, so those stay closed.
+    /// A desk for a paper that belongs to this one: cited, citing, or open beside it. In a project: one of its papers, or
+    /// one that belongs to these. The text of a PDF could try to lead a helper to other papers of the library, so those
+    /// stay closed.
     pub fn beside(&self, path: &str) -> Result<Self> {
-        let view = self.library.references(&self.reading)?;
-        let mut near = view.entries.iter().filter_map(|e| e.paper.as_ref()).chain(&view.beside).chain(&view.cited_by);
-        if path != self.reading.path() && !near.any(|p| p.path == path) {
+        let mut near = path == self.reading.path() || self.is_near(&self.reading, path)?;
+        if !near && self.reading.info.shelf == Shelf::Projects {
+            for paper in self.reading.papers()? {
+                near = near || self.is_near(&paper, path)?;
+            }
+            if !near {
+                return refuse(format!("{path} is not in this project, and none of its papers cites it"));
+            }
+        }
+        if !near {
             return refuse(format!("{path} is neither cited nor open beside this paper. See the references"));
         }
         Self::new(self.library.clone(), path)
+    }
+
+    fn is_near(&self, reading: &Reading, path: &str) -> Result<bool> {
+        let view = self.library.references(reading)?;
+        let mut near = view.entries.iter().filter_map(|e| e.paper.as_ref()).chain(&view.beside).chain(&view.cited_by);
+        Ok(near.any(|p| p.path == path))
     }
 
     pub fn references(&self) -> Result<String> {

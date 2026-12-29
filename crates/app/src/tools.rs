@@ -1,7 +1,7 @@
 //! What a helper can do, as tools for a model. A model that has only these can work on this one reading and on nothing
 //! else.
 //!
-//! To add a tool, add a line to one of the three lists below. Its action belongs into [`Desk`], where the commands find
+//! To add a tool, add a line to one of the lists below. Its action belongs into [`Desk`], where the commands find
 //! it too.
 use crate::desk::{Desk, ideas};
 use crate::registers;
@@ -74,10 +74,23 @@ fn corners() -> Value {
            "description": "left, top, right, bottom in points"})
 }
 
-/// Another paper than the one that is being read.
-fn paper() -> Value {
-    json!({"type": "string", "description": "A cited paper of the library, such as papers/smith-2020. Leave it out for \
-                                             the paper that you read together"})
+/// Another paper than the one that is being read, or the paper of a project.
+fn paper(shelf: Shelf) -> Value {
+    let about = match shelf {
+        Shelf::Projects => "The paper of the project, or one that it cites, such as papers/smith-2020",
+        _ => {
+            "A cited paper of the library, such as papers/smith-2020. Leave it out for the paper that you read together"
+        }
+    };
+    json!({"type": "string", "description": about})
+}
+
+/// The fields that have to be there. In a project each place in a PDF names its paper.
+fn needed_in(shelf: Shelf, mut needed: Vec<&'static str>) -> Vec<&'static str> {
+    if shelf == Shelf::Projects {
+        needed.push("paper");
+    }
+    needed
 }
 
 fn object(fields: &Value, needed: &[&str]) -> Value {
@@ -86,17 +99,18 @@ fn object(fields: &Value, needed: &[&str]) -> Value {
 
 fn note(shelf: Shelf) -> Value {
     let with_paper = |mut fields: Value| {
-        if shelf == Shelf::Papers {
-            fields["paper"] = paper();
+        if shelf.rests_on_pdfs() {
+            fields["paper"] = paper(shelf);
         }
         fields
     };
-    let quote = object(&with_paper(json!({"text": text(), "page": number()})), &["text"]);
+    let quote = object(&with_paper(json!({"text": text(), "page": number()})), &needed_in(shelf, vec!["text"]));
+    let quote = if shelf == Shelf::Projects { quote } else { json!({"anyOf": [text(), quote]}) };
     let spot = with_paper(json!({"page": number(), "box": corners(), "label": text()}));
     let point = json!({
         "text": text(),
-        "quotes": list_of(&json!({"anyOf": [text(), quote]})),
-        "boxes": list_of(&object(&spot, &["page", "box", "label"])),
+        "quotes": list_of(&quote),
+        "boxes": list_of(&object(&spot, &needed_in(shelf, vec!["page", "box", "label"]))),
         "sources": list_of(&text()),
         "outside": {"type": "boolean"},
     });
@@ -174,28 +188,38 @@ fn for_all(shelf: Shelf) -> Vec<Tool> {
     ]
 }
 
-fn for_papers() -> Vec<Tool> {
+/// What reads a PDF, for a paper and for a project.
+fn for_pdfs(shelf: Shelf) -> Vec<Tool> {
+    let (paper, needed) = (paper(shelf), |fields: Vec<&'static str>| needed_in(shelf, fields));
+    // A paper has one list of references, its own.
+    let cited = |fields: Value| {
+        let mut fields = fields;
+        if shelf == Shelf::Projects {
+            fields["paper"] = paper.clone();
+        }
+        fields
+    };
     let pages = json!({"type": "string", "description": "for example 1-5 or 3,7"});
     vec![
         tool(
             "text",
             "The text of the paper, to read and to quote from.",
-            &json!({"pages": pages, "paper": paper()}),
-            &["pages"],
+            &json!({"pages": pages, "paper": paper}),
+            &needed(vec!["pages"]),
             |d, g| g.at(d, |d| d.text(Some(g.text("pages")))).map(said),
         ),
         tool(
             "find",
             "Test a quote without saving it, and get its page and box.",
-            &json!({"quote": text(), "page": number(), "paper": paper()}),
-            &["quote"],
+            &json!({"quote": text(), "page": number(), "paper": paper}),
+            &needed(vec!["quote"]),
             |d, g| g.at(d, |d| d.find(g.text("quote"), g.number("page"))).map(said),
         ),
         tool(
             "picture",
             "See a page, or a box of it at twice the size. One pixel of a whole page is one point.",
-            &json!({"page": number(), "box": corners(), "paper": paper()}),
-            &["page"],
+            &json!({"page": number(), "box": corners(), "paper": paper}),
+            &needed(vec!["page"]),
             |d, g| {
                 let bounds = serde_json::from_value(g.part("box")).ok();
                 g.at(d, |d| d.picture(g.number("page").unwrap_or(0), bounds)).map(Output::Picture)
@@ -204,16 +228,31 @@ fn for_papers() -> Vec<Tool> {
         tool(
             "references",
             "The list of references, with what is known about each and which are in the library.",
-            &json!({}),
-            &[],
-            |d, _| d.references().map(said),
+            &cited(json!({})),
+            &needed(vec![]),
+            |d, g| g.at(d, Desk::references).map(said),
         ),
         tool(
             "fetch",
             "Get one reference: its PDF when it is free, or else its abstract.",
-            &json!({"number": number()}),
-            &["number"],
-            |d, g| d.fetch(g.number("number").unwrap_or(0)).map(said),
+            &cited(json!({"number": number()})),
+            &needed(vec!["number"]),
+            |d, g| g.at(d, |d| d.fetch(g.number("number").unwrap_or(0))).map(said),
+        ),
+    ]
+}
+
+fn for_projects() -> Vec<Tool> {
+    vec![
+        tool("papers", "The papers of the project, each with its first words.", &json!({}), &[], |d, _| {
+            d.papers().map(said)
+        }),
+        tool(
+            "look",
+            "In which papers of the project each word stands, and on which pages.",
+            &json!({"words": list_of(&text())}),
+            &["words"],
+            |d, g| d.look(&serde_json::from_value::<Vec<String>>(g.part("words")).unwrap_or_default()).map(said),
         ),
     ]
 }
@@ -240,7 +279,8 @@ fn for_topics() -> Vec<Tool> {
 pub fn all(shelf: Shelf) -> Vec<Tool> {
     let mut tools = for_all(shelf);
     tools.extend(match shelf {
-        Shelf::Papers => for_papers(),
+        Shelf::Papers => for_pdfs(shelf),
+        Shelf::Projects => for_projects().into_iter().chain(for_pdfs(shelf)).collect(),
         Shelf::Topics => for_topics(),
     });
     tools

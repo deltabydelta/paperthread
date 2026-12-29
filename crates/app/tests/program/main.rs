@@ -7,6 +7,7 @@ mod commands;
 mod guard;
 mod helpers;
 mod pages;
+mod projects;
 mod references;
 mod service;
 mod speech;

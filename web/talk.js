@@ -5,7 +5,7 @@ import { speechInto } from "./speech.js";
 
 const box = $("words"), lines = $("lines");
 const draft = `draft ${location.pathname}`;
-let drawn = "", openNote = () => {}, openPassage = () => {}, isPaper = true;
+let drawn = "", openNote = () => {}, openPassage = () => {}, starting = "";
 
 // ---------------------------------------------------------------- the state of the helper
 
@@ -14,7 +14,7 @@ const length = seconds => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds
 function describe({ talk, engine, proposals }) {
   const name = talk.state === "none" ? engine.name : talk.name || engine.name;
   switch (talk.state) {
-    case "starting": return `${name} is ${isPaper ? "reading the paper too" : "getting ready"}. You can already write.`;
+    case "starting": return `${name} is ${starting}. You can already write.`;
     case "waiting": return `${name} is ready.`;
     case "working": return `${name} is checking what you said, ${length(talk.seconds)} so far. New notes appear as soon as they are ready.`;
     case "done":
@@ -77,10 +77,10 @@ function fit() {
 
 const tell = text => { $("hint").textContent = text; };
 
-export function setUpTalk({ api, refresh, showNote, showPassage, isPaper: paper }) {
+export function setUpTalk({ api, refresh, showNote, showPassage, starting: does }) {
   openNote = showNote;
   openPassage = showPassage;
-  isPaper = paper;
+  starting = does;
   const speech = speechInto({ button: $("speak"), box, tell });
   box.value = localStorage.getItem(draft) ?? "";
   box.addEventListener("input", () => { localStorage.setItem(draft, box.value); fit(); });

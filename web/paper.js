@@ -9,7 +9,7 @@ const inside = (x, y) => ([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && 
 const cssBox = ([x0, y0, x1, y1]) => `left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%`;
 
 /**
- * `main` is the address of the paper that is read, such as papers/smith-2020.
+ * `main` is the address of the paper that is shown first, such as papers/smith-2020. A link without a paper leads into it.
  * `pick(link)` is called for a click on a highlight, `cite(entries, box)` for one on a citation, `moved` when something
  * on the page has moved, `turned(path)` when another paper is shown.
  */
@@ -170,7 +170,7 @@ export function openPaper({ main, pick, cite, moved, turned, ready: whenReady })
     scroller.scrollTo({ top, left, behavior: smooth() });
   }
 
-  const opened = turnTo(main);
+  const opened = main ? turnTo(main) : Promise.resolve();
   const first = () => { eventBus.off("pagesloaded", first); whenReady(); };
   eventBus.on("pagesloaded", first);
 

@@ -5,7 +5,7 @@ understood becomes a map of linked ideas.
 
 [![A short film of Paperthread: a reader says what they took from a paper, each point is checked, and the ideas join a map](docs/pictures/film.webp)](docs/pictures/film.mp4)
 
-*The program in this film is real. The paper, the reader and the answers are invented. Click the film for a sharper version.*
+*The program in the film and the pictures is real. The papers, the reader and the answers are invented. Click the film for a sharper version.*
 
 ## What it does
 
@@ -21,6 +21,11 @@ When you are done, the helper proposes a few ideas in your words. You keep, chan
 each other and to the papers they came from.
 
 ![The map of ideas](docs/pictures/map.png)
+
+A folder of PDFs opens as one project. You talk about all of its papers in one conversation, and each statement says which paper
+it comes from. This helps with questions such as where two papers disagree.
+
+![A project with two papers: each statement leads to its sentence in one of them](docs/pictures/project.png)
 
 You can also:
 
@@ -104,6 +109,7 @@ and the recording is not kept.
 - Word, PowerPoint and Markdown files can look different from the original. For example, a formula inside a line of a Word file
   moves below its paragraph. If a text has many formulas, export it as a PDF and open that.
 - Pictures in a Markdown file are not shown.
+- A folder brings in its PDFs only. A scanned PDF needs text recognition first, and the app names each one that it cannot read.
 
 Found a problem? Open an [issue](https://github.com/deltabydelta/paperthread/issues), but leave private notes out of it.
 
@@ -113,6 +119,7 @@ The app is also a command. It works in any folder and always uses the same knowl
 
 ```bash
 paperthread open paper.pdf --name "Smith 2020"    # copies the PDF into the library and shows it
+paperthread open tea-papers                       # a folder: all its PDFs become one project
 paperthread topic "Linear algebra"
 paperthread say papers/smith-2020 < words.txt    # passes on what you said somewhere else
 paperthread list

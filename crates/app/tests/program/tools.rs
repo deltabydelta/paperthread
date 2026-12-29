@@ -13,7 +13,7 @@ pub struct Host {
 }
 
 impl Host {
-    fn new(bench: &Bench, reading: &str) -> Self {
+    pub fn new(bench: &Bench, reading: &str) -> Self {
         Self::with(bench, reading, &[])
     }
 
@@ -41,6 +41,17 @@ impl Host {
         let answer = self.next();
         assert_eq!(answer["id"], id);
         answer
+    }
+
+    /// All tools with their arguments.
+    pub fn list(&mut self) -> Vec<Value> {
+        self.ask("tools/list", json!({}))["result"]["tools"].as_array().unwrap().clone()
+    }
+
+    /// The host closes the conversation, and the program ends.
+    pub fn end(mut self) {
+        drop(self.child.stdin.take());
+        assert!(self.child.wait().unwrap().success());
     }
 
     /// The text of a tool's answer, and whether it was refused.

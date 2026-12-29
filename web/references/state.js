@@ -1,4 +1,5 @@
 // What the program knows about the references of the open papers, and everything that a page can ask it to do with them.
+// `main` is the paper that is read, or the project: then its papers are those that lie "beside" it.
 // It draws nothing: the views ask to be told with `onChange`.
 import { ask, openSite, send } from "../common.js";
 
@@ -12,6 +13,7 @@ const changed = path => listeners.forEach(listener => listener(path));
 /** Tells the reader something. It stays until the next action. */
 export const say = text => tell(text);
 export const mainPaper = () => main;
+export const isProject = () => main.startsWith("projects/");
 export const shownPaper = () => evidence.current;
 /** The references of a paper, or of the one that is shown. */
 export const referencesOf = (path = evidence.current) => views.get(path);
@@ -36,9 +38,10 @@ function keep(path, view) {
 
 const load = async path => keep(path, await ask(`/api/${path}/references`));
 
-export function setUp(options) {
+export async function setUp(options) {
   ({ evidence, main, tell } = options);
-  return load(main);
+  await load(main);
+  if (isProject() && evidence.current) await load(evidence.current);
 }
 
 /** Called with every new state of the main paper. The stamp changes when something came in. */
@@ -74,15 +77,16 @@ export async function act(action, order = {}, path = evidence.current) {
 /** Shows the site of a work, or what a search of the web finds. Without words a search can begin. */
 export const visit = async (order, path) => openSite((await act("visit", order, path))?.url);
 
-/** Opens a paper of the library as a tab beside the one that is read. */
+/** Opens a paper of the library as a tab beside the one that is read, or puts it into the project. */
 export async function openBeside(path) {
   if (path !== main && !views.get(main).beside.some(p => p.path === path)) await act("beside", { path }, main);
   evidence.turnTo(path);
 }
 
-/** Closes a tab and ends the link of the two papers. */
+/** Closes a tab and ends the link of the two papers. A project gives the paper up and shows another one. */
 export async function putAway(path) {
-  if (evidence.current === path) await evidence.turnTo(main);
+  const left = isProject() ? views.get(main).beside.find(p => p.path !== path).path : main;
+  if (evidence.current === path) await evidence.turnTo(left);
   evidence.forget(path);
   await act("apart", { path }, main);
 }

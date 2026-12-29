@@ -72,6 +72,7 @@ struct Spot {
 struct Cited {
     works: Vec<Work>,
     places: Vec<Spot>,
+    /// The papers that lie beside this one, or those that a project holds.
     beside: Vec<String>,
 }
 
@@ -125,7 +126,7 @@ pub struct Place {
 }
 
 /// Everything a page shows about the references of a paper.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct View {
     pub numbered: bool,
     pub entries: Vec<EntryCard>,
@@ -143,8 +144,8 @@ impl Reading {
     }
 
     fn change_cited(&self, change: impl FnOnce(&mut Cited) -> Result<()>) -> Result<()> {
-        if self.info.shelf != Shelf::Papers {
-            return refuse("Only a paper has references");
+        if !self.info.shelf.rests_on_pdfs() {
+            return refuse("A topic has no papers of its own");
         }
         let _lock = store::lock(&self.dir)?;
         let mut cited = self.cited()?;
@@ -156,6 +157,9 @@ impl Reading {
         let entry = entry.trim();
         if entry.is_empty() || entry.len() > MOST_WORDS {
             return refuse("This is no reference");
+        }
+        if self.info.shelf != Shelf::Papers {
+            return refuse("Only a paper has references");
         }
         self.change_cited(|cited| {
             let at = cited.works.iter().position(|w| w.entry == entry).unwrap_or_else(|| {
@@ -192,14 +196,24 @@ impl Reading {
         self.change_work(entry, |work| work.paper = Some(other.path()))
     }
 
-    /// Puts another paper beside this one, as a tab. The link is kept here only, and both papers show it.
+    /// Puts another paper beside this one, as a tab, or into this project. The link is kept here only, and both papers
+    /// show it.
     pub fn put_beside(&self, other: &Self) -> Result<()> {
-        if other.dir == self.dir || other.info.shelf != Shelf::Papers {
-            return refuse("Only another paper can lie beside this one");
+        self.put_all_beside(&[other])
+    }
+
+    pub(crate) fn put_all_beside(&self, others: &[&Self]) -> Result<()> {
+        if others.iter().any(|other| other.dir == self.dir || other.info.shelf != Shelf::Papers) {
+            return refuse(match self.info.shelf {
+                Shelf::Projects => "Only papers lie in a project",
+                _ => "Only another paper can lie beside this one",
+            });
         }
         self.change_cited(|cited| {
-            if !cited.beside.contains(&other.path()) {
-                cited.beside.push(other.path());
+            for path in others.iter().map(|other| other.path()) {
+                if !cited.beside.contains(&path) {
+                    cited.beside.push(path);
+                }
             }
             Ok(())
         })
@@ -307,8 +321,12 @@ pub(crate) fn both_ways(beside: &[(String, String)], own: &str) -> Vec<String> {
 }
 
 impl Library {
-    /// The references of a paper with everything that is known about them.
+    /// The references of a paper with everything that is known about them. A project has only its papers.
     pub fn references(&self, reading: &Reading) -> Result<View> {
+        if reading.info.shelf == Shelf::Projects {
+            let (known, papers) = (Known::new(self)?, reading.beside()?);
+            return Ok(View { beside: papers.iter().filter_map(|p| known.card(p)).collect(), ..View::default() });
+        }
         let (list, cited, known, own) = (reading.references()?, reading.cited()?, Known::new(self)?, reading.path());
         let card = |number: usize, text: String, printed: Option<&references::Entry>| {
             let work = cited.works.iter().find(|w| w.entry == text);

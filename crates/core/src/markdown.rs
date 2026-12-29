@@ -1,6 +1,6 @@
 //! The same content as plain text pages with [[links]], which Obsidian and any editor can open.
 use crate::ideas::Idea;
-use crate::notes::{Kind, Link, Note, Source};
+use crate::notes::{Kind, Link, Note, Source, Verdict};
 use crate::reading::{Info, Shelf};
 use crate::talk::{Message, Who};
 use std::collections::BTreeMap;
@@ -23,12 +23,17 @@ pub fn notes(info: &Info, notes: &[Note], sources: &[Source]) -> String {
         for note in chosen {
             let _ = write!(out, "\n### {}: {}\n\n", note.id, note.heading);
             if let Some(verdict) = note.verdict {
-                let _ = write!(out, "**{}**\n\n", verdict.words());
+                let words = match (verdict, info.shelf) {
+                    (Verdict::NotInPaper, Shelf::Projects) => "Not in the papers",
+                    _ => verdict.words(),
+                };
+                let _ = write!(out, "**{words}**\n\n");
             }
             for point in &note.points {
                 let own = match (point.outside, info.shelf) {
                     (false, _) => "",
                     (true, Shelf::Papers) => " (Added by the helper, not said in the paper.)",
+                    (true, Shelf::Projects) => " (Added by the helper, not said in the papers.)",
                     (true, Shelf::Topics) => " (No source yet.)",
                 };
                 let _ = writeln!(out, "- {}{own}", point.text);
@@ -47,7 +52,8 @@ pub fn notes(info: &Info, notes: &[Note], sources: &[Source]) -> String {
                 }
             }
             for s in &note.searched {
-                let _ = writeln!(out, "- Searched for \"{}\": {} found", s.term, s.count);
+                let papers = if s.papers.is_empty() { String::new() } else { format!(" in {}", s.papers.join(", ")) };
+                let _ = writeln!(out, "- Searched for \"{}\": {} found{papers}", s.term, s.count);
             }
         }
     }

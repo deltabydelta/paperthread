@@ -1,15 +1,14 @@
 // The start page: everything that was read and understood on the left, the map on the right.
 import { waysToAdd } from "./add.js";
-import { $, ask, count, day, facts, make, openFile, openSite, takeDrops, verdict } from "./common.js";
+import { $, ask, button, count, day, facts, make, openFile, openSite, teller, verdict } from "./common.js";
+import { takeDrops } from "./drops.js";
 import { setUpEngine } from "./engine.js";
+import { chooseFolder, openFolder } from "./folder.js";
 import { drawMap, highlight, setUpMap } from "./map.js";
 
+const OPEN = { papers: "Open the paper", projects: "Open the project", topics: "Open the topic" };
+const tell = teller($("problem"));
 let overview = { readings: [], ideas: [] }, drawn = "";
-
-function tell(text) {
-  $("problem").hidden = !text;
-  $("problem").textContent = text ?? "";
-}
 
 const readingOf = path => overview.readings.find(r => r.path === path);
 const ideaOf = name => overview.ideas.find(i => i.name === name);
@@ -33,15 +32,16 @@ function drawLists() {
   const fits = text => wanted.every(w => text.toLowerCase().includes(w));
   const readings = overview.readings.filter(r => fits(r.title)).sort((a, b) => b.waiting - a.waiting || b.opened.localeCompare(a.opened));
   const ideas = overview.ideas.filter(i => fits(`${i.title} ${i.entries.map(e => e.words).join(" ")} ${i.questions.map(q => q.text).join(" ")}`));
-  const fetched = readings.filter(r => r.only_cited).map(readingRow);
-  const lists = [["Papers", readings.filter(r => r.shelf === "papers" && !r.only_cited).map(readingRow)],
-                 ["Topics", readings.filter(r => r.shelf === "topics").map(readingRow)],
-                 ["Ideas", ideas.map(ideaRow)]].filter(([, rows]) => rows.length);
+  const on = shelf => readings.filter(r => r.shelf === shelf && !r.only_cited && !r.only_in_project).map(readingRow);
+  const lists = [["Projects", on("projects")], ["Papers", on("papers")], ["Topics", on("topics")], ["Ideas", ideas.map(ideaRow)]].filter(([, rows]) => rows.length);
+  // what nobody has worked on by itself does not hide the rest
+  const inProjects = readings.filter(r => r.only_in_project).map(readingRow), fetched = readings.filter(r => r.only_cited && !r.only_in_project).map(readingRow);
+  const folded = [[count(inProjects.length, "paper of a project", "papers of projects"), inProjects],
+                  [count(fetched.length, "fetched reference", "fetched references"), fetched]].filter(([, rows]) => rows.length);
   $("lists").replaceChildren(...lists.flatMap(([title, rows]) => [make("h2", { textContent: title }), make("ul", { className: "rows" }, ...rows)]));
-  if (fetched.length) $("lists").append(make("details", { open: wanted.length > 0 },
-    make("summary", { textContent: `${count(fetched.length, "fetched reference", "fetched references")}, not read yet` }),
-    make("ul", { className: "rows" }, ...fetched)));
-  else if (!lists.length && wanted.length) $("lists").replaceChildren(make("p", { className: "quiet", textContent: "Nothing was found." }));
+  for (const [what, rows] of folded) $("lists").append(make("details", { open: wanted.length > 0 },
+    make("summary", { textContent: `${what}, not read ${rows === inProjects ? "alone" : "yet"}` }), make("ul", { className: "rows" }, ...rows)));
+  if (!lists.length && !folded.length && wanted.length) $("lists").replaceChildren(make("p", { className: "quiet", textContent: "Nothing was found." }));
   $("filter").hidden = overview.readings.length + overview.ideas.length < 6;
 }
 
@@ -121,10 +121,9 @@ function readingPage(r) {
   const ideas = overview.ideas.filter(i => i.entries.some(e => e.source === r.path));
   const list = (title, rows) => rows.length ? [make("h2", { textContent: title }), make("ul", { className: "rows" }, ...rows)] : [];
   return [back(), make("h1", { textContent: r.title }), make("p", { className: "quiet", textContent: `${facts(r)}, opened ${day(r.opened)}` }),
-    make("p", { className: "choices" }, make("a", { className: "button main", href: `/read/${r.path}`,
-      textContent: r.shelf === "papers" ? "Open the paper" : "Open the topic" })),
+    make("p", { className: "choices" }, make("a", { className: "button main", href: `/read/${r.path}`, textContent: OPEN[r.shelf] })),
     ...list("Ideas from it", ideas.map(ideaRow)),
-    ...list("Linked with", r.beside.map(readingOf).filter(Boolean).map(readingRow)),
+    ...list(r.shelf === "projects" ? "Its papers" : "Linked with", r.beside.map(readingOf).filter(Boolean).map(readingRow)),
     ...list("It cites", r.cites.map(path => readingOf(path)).filter(Boolean).map(readingRow)),
     ...list("It is cited by", overview.readings.filter(o => o.cites.includes(r.path)).map(readingRow))];
 }
@@ -152,11 +151,14 @@ function draw() {
 
 addEventListener("hashchange", () => { $("shelf").scrollTop = 0; draw(); });
 
-$("ways").replaceChildren(...waysToAdd({
+const [file, ...others] = waysToAdd({
   label: "Open a file", tell,
-  take: file => { tell(`Opening ${file.name}.`); return openFile(file).catch(problem => { tell(null); throw problem; }); },
+  take: file => { tell(`Opening ${file.name}.`, "calm"); return openFile(file).catch(problem => { tell(null); throw problem; }); },
   web: async () => { try { openSite((await ask("/api/visit", { words: "" })).url); } catch (problem) { tell(problem.message); } },
-}));
+});
+const project = button("Open a folder", () => chooseFolder(folder => openFolder(folder, tell).catch(problem => tell(problem.message))));
+project.title = "All PDFs of a folder as one project, with one conversation and one set of notes";
+$("ways").replaceChildren(file, project, ...others);
 $("topic").onclick = () => { $("topic-form").hidden = !$("topic-form").hidden; $("topic-title").focus(); };
 $("topic-form").onsubmit = async e => {
   e.preventDefault();

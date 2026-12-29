@@ -1,4 +1,5 @@
-//! One reading: a paper with its PDF, or a topic without one. It holds the notes and the conversation.
+//! One reading: a paper with its PDF, a project with several papers, or a topic without any. It holds the notes and the
+//! conversation.
 use crate::error::{Result, all, refuse};
 use crate::notes::{
     BoxDraft, Kind, Link, Note, NoteDraft, Point, PointDraft, QuoteDraft, Searched, Source, SourceDraft, Verdict,
@@ -19,15 +20,25 @@ const MIN_BOX_POINTS: f32 = 8.0;
 #[serde(rename_all = "lowercase")]
 pub enum Shelf {
     Papers,
+    /// Several papers that are read together. See the module `project`.
+    Projects,
     Topics,
 }
 
 impl Shelf {
+    pub const ALL: [Self; 3] = [Self::Papers, Self::Projects, Self::Topics];
+
     pub fn folder(self) -> &'static str {
         match self {
             Self::Papers => "papers",
+            Self::Projects => "projects",
             Self::Topics => "topics",
         }
+    }
+
+    /// Its notes rest on places in a PDF, and not on sources from the web.
+    pub fn rests_on_pdfs(self) -> bool {
+        self != Self::Topics
     }
 }
 
@@ -62,6 +73,14 @@ pub struct Info {
     /// The paper whose reference it is, when it came that way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub came_with: Option<String>,
+}
+
+impl Info {
+    /// A reading that is opened now and has no PDF of its own.
+    pub(crate) fn new(shelf: Shelf, title: &str) -> Self {
+        let title = title.to_owned();
+        Self { shelf, title, opened: store::now(), pdf: None, original: None, doi: None, came_with: None }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -100,9 +119,13 @@ pub struct Reading {
 }
 
 impl Reading {
+    pub(crate) fn new(dir: &Path, info: Info) -> Self {
+        Self { dir: dir.to_owned(), info, text: OnceCell::new() }
+    }
+
     pub fn load(dir: &Path) -> Result<Self> {
         match store::read_json(&dir.join("reading.json"))? {
-            Some(info) => Ok(Self { dir: dir.to_owned(), info, text: OnceCell::new() }),
+            Some(info) => Ok(Self::new(dir, info)),
             None => refuse(format!("There is no reading in {}. Use the open command first.", dir.display())),
         }
     }
@@ -130,8 +153,10 @@ impl Reading {
         if let Some(text) = self.text.get() {
             return Ok(text);
         }
-        if self.info.shelf == Shelf::Topics {
-            return refuse("A topic has no PDF. Point to a source instead.");
+        match self.info.shelf {
+            Shelf::Papers => {}
+            Shelf::Projects => return refuse(self.which_paper()?),
+            Shelf::Topics => return refuse("A topic has no PDF. Point to a source instead."),
         }
         let file = self.pdf();
         let bytes = std::fs::read(&file).map_err(crate::Error::file(&file))?;
@@ -157,7 +182,7 @@ impl Reading {
     pub fn own_doi(&self) -> Result<Option<String>> {
         let doi = match &self.info.doi {
             Some(doi) => doi.clone(),
-            None if self.info.shelf == Shelf::Topics => String::new(),
+            None if self.info.shelf != Shelf::Papers => String::new(),
             None => {
                 let doi = first_doi(self.text()?);
                 store::write_json(
@@ -177,6 +202,21 @@ impl Reading {
 
     // -------------------------------------------------------------------------- evidence
 
+    /// How often each word stands in the PDF, or in those of a project.
+    fn look_for(&self, words: &[String]) -> Result<Vec<Searched>> {
+        if self.info.shelf == Shelf::Projects {
+            return self.look_in_papers(words);
+        }
+        let text = self.text()?;
+        Ok(words
+            .iter()
+            .map(|term| {
+                let (count, pages) = text.count(term);
+                Searched { term: term.clone(), count, pages, papers: Vec::new() }
+            })
+            .collect())
+    }
+
     pub fn quote_link(&self, quote: &str, page: Option<usize>) -> Result<Link> {
         let place = self.text()?.find(quote, page)?;
         Ok(Link::Quote { page: place.page, text: place.text, rects: place.rects, paper: None })
@@ -193,7 +233,9 @@ impl Reading {
 
     /// Makes a link in another paper, or in this one when none is named.
     fn link_in(&self, paper: Option<&str>, make: impl Fn(&Self) -> Result<Link>) -> Result<Link> {
-        let Some(path) = paper.filter(|p| *p != self.path()) else { return make(self) };
+        let Some(path) = paper.filter(|p| *p != self.path()) else {
+            return if self.info.shelf == Shelf::Projects { refuse(self.which_paper()?) } else { make(self) };
+        };
         if self.info.shelf == Shelf::Topics {
             return refuse("A topic points to sources, not into a PDF");
         }
@@ -274,7 +316,7 @@ impl Reading {
         if heading.is_empty() {
             return refuse("A note needs a heading: the reader's words, the question, or the point missed");
         }
-        let paper = self.info.shelf == Shelf::Papers;
+        let paper = self.info.shelf.rests_on_pdfs();
         match (draft.kind, draft.verdict) {
             (Kind::Said, None) => {
                 let last = if paper { "not_in_paper" } else { "unsure" };
@@ -300,11 +342,7 @@ impl Reading {
                     "'{heading}': say what was searched for, for example \"searched\": [\"biopsy\", \"histology\"]"
                 ));
             }
-            let text = self.text()?;
-            searched.extend(draft.searched.iter().map(|term| {
-                let (count, pages) = text.count(term);
-                Searched { term: term.clone(), count, pages }
-            }));
+            searched = self.look_for(&draft.searched)?;
         } else if draft.kind != Kind::Question && !points.iter().any(|p| !p.outside && !p.links.is_empty()) {
             if paper {
                 return refuse(format!("'{heading}' rests on no quote from the paper"));
@@ -323,7 +361,7 @@ impl Reading {
             return refuse(format!("'{heading}' has a point without text"));
         }
         let quotes = draft.quotes.iter().map(|q| match q {
-            QuoteDraft::Text(text) => self.quote_link(text, None),
+            QuoteDraft::Text(text) => self.link_in(None, |r| r.quote_link(text, None)),
             QuoteDraft::At { text, page, paper } => self.link_in(paper.as_deref(), |r| r.quote_link(text, *page)),
         });
         let boxes = draft.boxes.iter().map(|b| self.link_in(b.paper.as_deref(), |r| r.box_link(b)));
@@ -335,13 +373,14 @@ impl Reading {
         if links.is_empty() {
             let (what, whose) = match self.info.shelf {
                 Shelf::Papers => ("quote or box", "the paper"),
+                Shelf::Projects => ("quote or box", "one of the papers"),
                 Shelf::Topics => ("source", "a source"),
             };
             return refuse(format!(
                 "'{text}' has no {what}. Link it, or mark it \"outside\": true if it does not come from {whose}"
             ));
         }
-        if self.info.shelf == Shelf::Papers {
+        if self.info.shelf.rests_on_pdfs() {
             let evidence = all(links.iter().map(|l| self.words_under(l)))?.join(" ");
             for number in numbers_missing(&text, &evidence) {
                 warnings.push(format!("The number {number} is in the statement but not in its evidence: \"{text}\""));
@@ -403,7 +442,7 @@ impl Reading {
 
     /// Adds books, papers or pages. `confirm` opens an address and says whether the title stands there.
     pub fn add_sources(&self, input: Value, confirm: impl Fn(&str, &str) -> bool) -> Result<Vec<Source>> {
-        if self.info.shelf == Shelf::Papers {
+        if self.info.shelf != Shelf::Topics {
             return refuse("Sources belong to a topic. A paper is its own source.");
         }
         let list = if let Value::Array(list) = input { list } else { vec![input] };
@@ -483,7 +522,7 @@ impl Reading {
                 }
                 (_, None) => Some(match link.paper() {
                     Some(path) => format!("the paper {path} is gone"),
-                    None => "a topic cannot hold a link to a PDF".to_owned(),
+                    None => "it leads into no paper".to_owned(),
                 }),
             };
             problems.extend(wrong.map(|w| format!("{}: {w}", note.id)));
