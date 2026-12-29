@@ -8,7 +8,7 @@ cask "paperthread" do
   homepage "https://github.com/@who@/paperthread"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Paperthread.app"
   binary "#{appdir}/Paperthread.app/Contents/MacOS/paperthread"
