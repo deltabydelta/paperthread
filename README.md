@@ -48,10 +48,10 @@ You need a Mac with Apple silicon (M1 or newer) and macOS 13 or newer.
 **With Homebrew**
 
 ```bash
-brew install --cask kiwixiao/tap/paperthread
+brew install --cask deltabydelta/tap/paperthread
 ```
 
-**Or as a download.** Get [Paperthread.dmg](https://github.com/kiwixiao/paperthread/releases/latest/download/Paperthread.dmg), open it, and drag Paperthread
+**Or as a download.** Get [Paperthread.dmg](https://github.com/deltabydelta/paperthread/releases/latest/download/Paperthread.dmg), open it, and drag Paperthread
 to Applications.
 
 **The first start.** Paperthread has no paid Apple signature, so macOS stops it once and says that it could not check the app:
@@ -120,9 +120,9 @@ cd crates/app && cargo tauri build
 
 `docs/maintaining.md` says where things live and how to add something. `docs/design.md` explains the decisions. `THIRD_PARTY.txt` holds the licences of the parts.
 
-Please tell about problems under [Issues](https://github.com/kiwixiao/paperthread/issues). Do not put private notes there.
+Please tell about problems under [Issues](https://github.com/deltabydelta/paperthread/issues). Do not put private notes there.
 
-Its sister is [Talkthread](https://github.com/kiwixiao/talkthread), for dictation in any program.
+Its sister is [Talkthread](https://github.com/deltabydelta/talkthread), for dictation in any program.
 
 ## Licence
 
