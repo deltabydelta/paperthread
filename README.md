@@ -1,30 +1,38 @@
 # Paperthread
 
-Read a paper, say in your own words what you took from it, and see each point checked against the paper itself. What you
-have understood grows into a map of linked ideas that is yours.
+Read a paper, say in your own words what you took from it, and see each point checked against the paper. What you have
+understood becomes a map of linked ideas.
 
 [![A short film of Paperthread: a reader says what they took from a paper, each point is checked, and the ideas join a map](docs/pictures/film.webp)](docs/pictures/film.mp4)
 
-*This is the real program. The paper, the reader and the answers are invented. Click for the sharper film.*
+*The program in this film is real. The paper, the reader and the answers are invented. Click the film for a sharper version.*
 
-- **You go first.** The helper says nothing about the content before you have said what you took from it.
-- **Every statement leads to its sentence.** Your points and the helper's answers stand on the left, the raw PDF on the
-  right. A line runs from each statement to its highlighted sentence. The program refuses a quote that is not in the PDF,
-  whichever model wrote it.
-- **The papers that it cites.** Point at a citation to see the reference and its abstract. Free papers are fetched and open
-  beside the one you read. For the others there is a browser window with an import button, for use with your own login.
-- **More than PDFs.** Word, PowerPoint and Markdown files and any text open in the same way, also words that you paste.
-  The layout can differ from the original: in a Word file a formula inside a line moves below its paragraph, for example. For
-  a text full of formulas, export a PDF and open that. Pictures in a Markdown file are not shown.
-- **Papers side by side.** Link any two papers of your library. Each one then lies beside the other.
-- **Ask about any words.** Mark them in the PDF and click with the right button.
-- **Topics without a paper.** Explain a topic you are learning, such as linear algebra. The helper checks it and finds
-  books and papers for it.
-- **Your own map.** When you are done, the helper proposes ideas in your words. You keep, change or leave out each one.
-  Ideas link to each other and to the papers they came from.
-- **Any model.** Claude, GPT, Gemini, any service with an OpenAI style address, or a model on your own computer.
-- **Plain files.** One folder holds everything, with a copy of every paper. The notes are also text files that other
-  programs, such as Obsidian, can open.
+## What it does
+
+You go first. The helper is an AI model that you choose, and it says nothing about the content until you have said what you took
+from the paper. Then it checks your points one by one.
+
+Your points and its answers are on the left, and the PDF is on the right. A line runs from each statement to the sentence that
+supports it. The program itself looks for every quote in the PDF and refuses one that is not there, whichever model wrote it.
+
+![A paper with checked points beside it](docs/pictures/reading.png)
+
+When you are done, the helper proposes a few ideas in your words. You keep, change or drop each one. The ideas you keep link to
+each other and to the papers they came from.
+
+![The map of ideas](docs/pictures/map.png)
+
+You can also:
+
+- point at a citation to see its reference and abstract. Free papers are fetched and open beside the one you are reading. For the
+  others there is a browser window with an import button, where you use your own login.
+- link any two papers of your library, so that each one opens beside the other.
+- mark words in the PDF and ask about them with a right click.
+- explain a topic without a paper, such as linear algebra. The helper checks what you said and finds books and papers for it.
+- open Word, PowerPoint, Markdown and plain text files, or paste a text.
+
+Everything is in one folder, with a copy of every paper. The notes are text files that other programs, such as Obsidian, can
+open.
 
 ## How it works
 
@@ -37,59 +45,71 @@ flowchart LR
   kept --> map["You keep what you understood<br>on your map"]
 ```
 
-![A paper with checked points beside it](docs/pictures/reading.png)
-
-![The map of ideas](docs/pictures/map.png)
-
 ## Install
 
-You need a Mac with Apple silicon (M1 or newer) and macOS 13 or newer.
-
-**With Homebrew**
+You need a Mac with Apple silicon (M1 or newer) and macOS 13 or newer. With Homebrew:
 
 ```bash
 brew install --cask deltabydelta/tap/paperthread
 ```
 
-**Or as a download.** Get [Paperthread.dmg](https://github.com/deltabydelta/paperthread/releases/latest/download/Paperthread.dmg), open it, and drag Paperthread
-to Applications.
+Without Homebrew, download
+[Paperthread.dmg](https://github.com/deltabydelta/paperthread/releases/latest/download/Paperthread.dmg), open it, and drag
+Paperthread to Applications.
 
-**The first start.** Paperthread has no paid Apple signature, so macOS stops it once and says that it could not check the app:
+The code is also written for Windows and Linux, but nobody has built or tried it there yet.
 
-1. Open Paperthread. Close the message with "Done".
+### The first start
+
+Paperthread has no paid Apple signature, so macOS blocks it once and says that it could not check the app.
+
+1. Open Paperthread and close the message with "Done".
 2. Open System Settings, then Privacy & Security, and scroll down to Security.
-3. Click "Open Anyway" and confirm. The button is there for about an hour after the first try.
+3. Click "Open Anyway" and confirm. The button stays for about an hour after the first try.
 
-Windows and Linux: the program is written for them too, but nobody has built or tried it there yet.
+## Choose your model
 
-## Choose who helps you
+Pick one in the list "Who helps you" on the start page. The model must be able to use tools, and a better model writes better
+notes.
 
-The list "Who helps you" is on the start page.
-
-| Choice | What you need | State |
+| Choice | What you need | Tested? |
 |---|---|---|
-| Claude | [Claude Code](https://claude.com/claude-code), signed in | tried with real papers |
-| GPT | [Codex CLI](https://github.com/openai/codex), signed in | written from its documentation, not tried |
-| Gemini | [Gemini CLI](https://github.com/google-gemini/gemini-cli), signed in | it finds the tools; a whole reading was not tried |
-| A model on this computer | [Ollama](https://ollama.com) with a model that can use tools | tried with Gemma 4, the smallest and the 26B |
-| Any other model | the address, the model's name and mostly a key | the same way of talking as with Ollama |
+| Claude | [Claude Code](https://claude.com/claude-code), signed in | yes, with real papers |
+| GPT | [Codex CLI](https://github.com/openai/codex), signed in | no, written from its documentation |
+| Gemini | [Gemini CLI](https://github.com/google-gemini/gemini-cli), signed in | partly: it finds the tools, but a whole reading was not tried |
+| A model on this computer | [Ollama](https://ollama.com) with a model that can use tools | yes, with Gemma 4, the smallest and the 26B |
+| Any service with an OpenAI style address | its address, the name of the model and usually a key | not with a real service, but it works the same way as Ollama |
 
-A model must be able to use tools. How good the notes are depends on the model.
+### Without the internet
 
-**Without the internet.** Install Ollama and get one model, once: `ollama pull gemma4:e2b-it-qat` (4.3 GB, licence Apache
-2.0). This is not finished: in trials this small
-model answered some questions well and left others without any answer. For real checking use a larger model. The app starts Ollama when you choose such a model. If
-you start Ollama yourself, give it a large context (`OLLAMA_CONTEXT_LENGTH=32768`): its own choice is often 4,000 tokens,
-and a paper of ten pages already needs 24,000.
+Install Ollama and get a model once: `ollama pull gemma4:e2b-it-qat` (4.3 GB, licence Apache 2.0). This part is not finished. In
+trials this small model answered some questions well and gave no answer to others, so use a larger one for real checking.
 
-The helper reads the paper and your words, so both go to the company that runs the model. A model on your own computer
-keeps them there. A paper's helper gets only the tools of this program: no other files, no other programs, no web.
+Paperthread starts Ollama when you choose such a model. If you start Ollama yourself, give it a large context
+(`OLLAMA_CONTEXT_LENGTH=32768`). Its own choice is often 4,000 tokens, and a paper of ten pages already needs 24,000.
 
-A key is kept in the settings folder of your account, readable only by you, and never in the knowledge folder.
+## Privacy
+
+The helper reads the paper and your words, so both go to the company that runs the model. With a model on your own computer they
+stay there. While it reads a paper, the helper can use only the tools of this program. It cannot open other files, start programs
+or search the web.
+
+Your key is kept in the settings folder of your account, where only you can read it, and never in the knowledge folder.
+
+You can speak instead of typing. Whisper, an open model inside the app, writes it down. Your voice does not leave the computer,
+and the recording is not kept.
+
+## Limits
+
+- Word, PowerPoint and Markdown files can look different from the original. For example, a formula inside a line of a Word file
+  moves below its paragraph. If a text has many formulas, export it as a PDF and open that.
+- Pictures in a Markdown file are not shown.
+
+Found a problem? Open an [issue](https://github.com/deltabydelta/paperthread/issues), but leave private notes out of it.
 
 ## From the terminal
 
-The same program is a command. It works in any folder, and everything lands in the one knowledge folder.
+The app is also a command. It works in any folder and always uses the same knowledge folder.
 
 ```bash
 paperthread open paper.pdf --name "Smith 2020"    # copies the PDF into the library and shows it
@@ -101,14 +121,11 @@ paperthread engine service http://localhost:11434/v1 gemma4:e2b-it-qat
 paperthread --help
 ```
 
-The knowledge folder is `knowledge` in your home folder. `--library` or the variable `PAPERTHREAD_LIBRARY` names another.
-`settings.json` in it can also name a browser and a program for speech:
+The knowledge folder is `knowledge` in your home folder. To use another one, pass `--library` or set `PAPERTHREAD_LIBRARY`. Its
+`settings.json` can also name a browser and a program for speech:
 `{"browser": ["open", "-a", "Google Chrome", "{url}"], "speech": ["my-program", "{file}", "{language}"]}`.
 
-Speech is written down by Whisper, an open model that is packed into the app. Your voice does not leave the computer, and
-the recording is not kept.
-
-## Build it
+## Build it yourself
 
 ```bash
 tools/fetch_pdfium.sh              # the PDF engine, once
@@ -118,11 +135,10 @@ cargo install tauri-cli --version "^2" --locked
 cd crates/app && cargo tauri build
 ```
 
-`docs/maintaining.md` says where things live and how to add something. `docs/design.md` explains the decisions. `THIRD_PARTY.txt` holds the licences of the parts.
+`docs/maintaining.md` says where things are and how to add something, and `docs/design.md` explains the decisions. All licences
+are in `THIRD_PARTY.txt`.
 
-Please tell about problems under [Issues](https://github.com/deltabydelta/paperthread/issues). Do not put private notes there.
-
-Its sister is [Talkthread](https://github.com/deltabydelta/talkthread), for dictation in any program.
+I also make [Talkthread](https://github.com/deltabydelta/talkthread), a dictation app for any program.
 
 ## Licence
 
