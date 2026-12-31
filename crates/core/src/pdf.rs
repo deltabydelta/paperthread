@@ -30,10 +30,13 @@ fn engine() -> Result<&'static Pdfium> {
         .map_err(|e| Error::Pdf(format!("the PDF engine did not start. {e}")))
 }
 
-/// The engine as a file, which the system needs to load it: beside the program, or unpacked into the cache folder.
+/// The engine as a file, which the system needs to load it: beside the program, in the Mac app around it, or unpacked into
+/// the cache folder. The app must hold it. macOS marks every file as "from the web" that a program writes after a browser has
+/// started it, as Chrome does for its Paperthread button, and refuses to load such an engine.
 fn library_file() -> Result<PathBuf> {
-    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join(NAME))).filter(|p| p.is_file());
-    if let Some(file) = beside {
+    let program = std::env::current_exe().and_then(|p| p.canonicalize()).unwrap_or_default();
+    let folder = program.parent().unwrap_or(Path::new(""));
+    if let Some(file) = [folder.join(NAME), folder.join("../Frameworks").join(NAME)].into_iter().find(|f| f.is_file()) {
         return Ok(file);
     }
     let folder =
@@ -148,9 +151,19 @@ impl Builder {
 
 /// Every word of a PDF with its place, in points from the top left corner of the visible page.
 pub fn read_words(file: &Path) -> Result<Words> {
-    let document = engine()?.load_pdf_from_file(file, None).map_err(bad)?;
+    words_of(&engine()?.load_pdf_from_file(file, None).map_err(bad)?, usize::MAX)
+}
+
+/// The words of the first page, and the title that the file gives itself.
+pub fn read_start(pdf: &[u8]) -> Result<(Words, String)> {
+    let document = engine()?.load_pdf_from_byte_slice(pdf, None).map_err(bad)?;
+    let own = document.metadata().get(PdfDocumentMetadataTagType::Title);
+    Ok((words_of(&document, 1)?, own.map(|tag| tag.value().trim().to_owned()).unwrap_or_default()))
+}
+
+fn words_of(document: &PdfDocument, pages: usize) -> Result<Words> {
     let mut builder = Builder::default();
-    for page in document.pages().iter() {
+    for page in document.pages().iter().take(pages) {
         builder.out.pages.push([page.width().value, page.height().value]);
         let visible = Visible::of(&page)?;
         let text = page.text().map_err(bad)?;
@@ -180,8 +193,35 @@ pub fn read_words(file: &Path) -> Result<Words> {
     Ok(builder.out)
 }
 
-/// A picture of a page with one pixel per point, or of a part of it with two pixels per point.
-pub fn picture(file: &Path, page: usize, part: Option<[f32; 4]>, out: &Path) -> Result<()> {
+/// The colour of the pen on the pages too.
+const PEN: image::Rgb<u8> = image::Rgb([142, 48, 116]);
+
+/// Draws lines of the pen, whose points are fractions of the page, about two points wide.
+fn draw(picture: &mut image::RgbImage, lines: &[Vec<[f32; 2]>], scale: f32) {
+    let (w, h) = (picture.width() as f32, picture.height() as f32);
+    let mut dot = |x: f32, y: f32| {
+        for (dx, dy) in (-2..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx as f32, dy as f32))) {
+            let (px, py) = ((x + dx).round(), (y + dy).round());
+            if dx.hypot(dy) <= scale && (0.0..w).contains(&px) && (0.0..h).contains(&py) {
+                picture.put_pixel(px as u32, py as u32, PEN);
+            }
+        }
+    };
+    for line in lines {
+        let points: Vec<(f32, f32)> = line.iter().map(|[x, y]| (x * w, y * h)).collect();
+        for (a, b) in points.iter().zip(points.iter().skip(1).chain(points.last())) {
+            let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil().max(1.0);
+            for k in 0..=steps as usize {
+                let t = k as f32 / steps;
+                dot(a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1));
+            }
+        }
+    }
+}
+
+/// A picture of a page with one pixel per point, or of a part of it with two pixels per point. `pen` are the lines that
+/// the reader wrote on it by hand.
+pub fn picture(file: &Path, page: usize, part: Option<[f32; 4]>, pen: &[Vec<[f32; 2]>], out: &Path) -> Result<()> {
     let document = engine()?.load_pdf_from_file(file, None).map_err(bad)?;
     let index = page.checked_sub(1).and_then(|p| p.try_into().ok());
     let Some(sheet) = index.and_then(|p| document.pages().get(p).ok()) else {
@@ -190,6 +230,11 @@ pub fn picture(file: &Path, page: usize, part: Option<[f32; 4]>, out: &Path) -> 
     let scale = if part.is_some() { 2.0 } else { 1.0 };
     let config = PdfRenderConfig::new().set_target_width((sheet.width().value * scale).round() as i32);
     let mut picture = sheet.render_with_config(&config).map_err(bad)?.as_image().map_err(bad)?;
+    if !pen.is_empty() {
+        let mut coloured = picture.to_rgb8();
+        draw(&mut coloured, pen, scale);
+        picture = coloured.into();
+    }
     if let Some([left, top, right, bottom]) = part {
         let [x, y, r, b] = [left, top, right, bottom].map(|v| (v * scale).round().max(0.0) as u32);
         if r <= x || b <= y {

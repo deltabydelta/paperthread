@@ -14,6 +14,7 @@ mod client;
 mod commands;
 mod desk;
 mod errands;
+mod extension;
 mod helpers;
 mod keys;
 mod local;
@@ -70,6 +71,12 @@ pub enum Command {
     },
     /// Run the local pages without a window and print their address
     Serve,
+    /// Tell Chrome and Brave where this program is, so that their Paperthread button finds it. The installed app does this by
+    /// itself at every start
+    Connect {
+        /// Only the browser that keeps its things in this folder
+        folder: Option<PathBuf>,
+    },
 
     /// Write down the speech in a recording: a WAV file, one channel, 16000 samples of 16 bits a second
     Hear {
@@ -145,6 +152,8 @@ pub enum Command {
         #[arg(long)]
         reader_asked: bool,
     },
+    /// For the helper: answer the reader's comments, below their words on the page, JSON on standard input
+    Answer { reading: String },
     /// For the helper: replace one note, JSON on standard input
     Replace { reading: String, note: String },
     /// For the helper: remove one note
@@ -199,6 +208,10 @@ pub enum EngineChange {
 }
 
 fn main() -> ExitCode {
+    if extension::is_wanted() {
+        let done = extension::serve(&Library::new(Library::default_root()), std::io::stdin(), std::io::stdout());
+        return if done.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     let cli = Cli::parse();
     let root = cli.library.unwrap_or_else(Library::default_root);
     let library = Library::new(std::path::absolute(&root).unwrap_or(root));

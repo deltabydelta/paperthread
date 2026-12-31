@@ -7,7 +7,10 @@ mod ideas;
 mod library;
 mod reading;
 mod references;
+mod remarks;
 mod settings;
+
+pub use library::MOST_FILE;
 
 use crate::browser::Browser;
 use crate::client::Address;
@@ -102,6 +105,7 @@ fn routes(site: Arc<Site>) -> Router {
         .merge(library::routes())
         .merge(reading::routes())
         .merge(references::routes())
+        .merge(remarks::routes())
         .merge(ideas::routes())
         .merge(settings::routes())
         .merge(browser::routes())

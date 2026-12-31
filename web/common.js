@@ -1,4 +1,5 @@
 // Small helpers for all pages.
+export const isMac = /Mac/.test(navigator.platform);
 export const $ = id => document.getElementById(id);
 export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const smooth = () => (calm.matches ? "auto" : "smooth");
@@ -37,6 +38,12 @@ export function verdict(kind, several = false) {
   if (!VERDICTS[kind]) return null;
   const [word, path] = VERDICTS[kind];
   return make("p", { className: `verdict ${kind}` }, icon(path), several ? word.replace("the paper", "the papers") : word);
+}
+
+/** What a link to a place in a paper shows: its words, and where they stand. `name` is the name of the paper, if it is to be said. */
+export function placeWords(link, name = "") {
+  const words = link.type === "box" ? make("span", { className: "spot", textContent: link.label }) : make("q", { textContent: link.text });
+  return [words, make("span", { className: "at", textContent: `${name ? `${name}, ` : ""}${link.lost ? "not in the new PDF" : `page ${link.page}`}` })];
 }
 
 /** Asks the program. With an order it changes something. A refusal arrives as an Error with plain words. */

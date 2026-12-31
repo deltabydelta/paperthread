@@ -5,7 +5,7 @@
   <!-- the button "Speak" -->
   <key>com.apple.security.device.audio-input</key>
   <true/>
-  <!-- the PDF engine is packed inside the program and loaded from the cache folder, where it has no Apple team -->
+  <!-- the PDF engine is a part of the app and has no Apple team -->
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
 </dict>

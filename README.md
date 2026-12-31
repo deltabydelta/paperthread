@@ -23,16 +23,42 @@ each other and to the papers they came from.
 ![The map of ideas](docs/pictures/map.png)
 
 A folder of PDFs opens as one project. You talk about all of its papers in one conversation, and each statement says which paper
-it comes from. This helps with questions such as where two papers disagree.
+it comes from. This helps with questions such as where two papers disagree. The model begins with the paper on your screen, and
+looks at others when you name them, when you say "all papers", or when the open one does not have the answer.
 
 ![A project with two papers: each statement leads to its sentence in one of them](docs/pictures/project.png)
 
-You can also:
+### Several papers at once
+
+Up to three papers stand on the screen together. You can link a sentence of one paper with a sentence of another, and a click on
+either one leads to the other. Give your most important papers the places 1, 2 and 3, and one button brings you back to them, exactly
+where you were reading.
+
+You can write on the pages too. Mark words and press Command and I: the page opens below the line and your comment stands there.
+Ask in the conversation whether your comments are right. The helper then writes its answer below each one, with a link to the
+sentence in the paper, and leaves your words as they are.
+
+With the pen you underline, draw, or link two papers with one line. You can undo every step, and the PDF itself is never changed.
+The yellow marks of the checked points can be switched off, so that your own marks have the page to themselves.
+
+![Two papers side by side: a line joins two sentences. A comment stands between the lines, with the answer of the helper below it](docs/pictures/together.png)
+
+### From Chrome or Brave
+
+Open a PDF in your browser and press the Paperthread button. It asks where the PDF should go: into a project that you have, or
+into a new one. Paperthread reads the title from the first page, and you can type another one. This also works on sites where you
+are logged in, and Paperthread does not have to be open. On many article pages the button finds the PDF without opening it.
+
+![The button of the browser asks which project gets the paper](docs/pictures/extension.png)
+
+### And also
 
 - point at a citation to see its reference and abstract. Free papers are fetched and open beside the one you are reading. For the
   others there is a browser window with an import button, where you use your own login.
 - link any two papers of your library, so that each one opens beside the other.
 - mark words in the PDF and ask about them with a right click.
+- replace the PDF of a paper, for example when you only had the abstract. Your comments, links and notes move to the same words.
+- choose your own keys. Nearly everything has one, and the settings list them.
 - explain a topic without a paper, such as linear algebra. The helper checks what you said and finds books and papers for it.
 - open Word, PowerPoint, Markdown and plain text files, or paste a text.
 
@@ -63,6 +89,15 @@ Without Homebrew, download
 Paperthread to Applications.
 
 The code is also written for Windows and Linux, but nobody has built or tried it there yet.
+
+### The button for Chrome and Brave
+
+The button comes with the app. It is not in the Chrome Web Store yet, so you give it to your browser by hand, once:
+
+1. Open Paperthread and its settings (Command and the comma). Choose "Chrome and Brave" and click "Show the folder".
+2. In Chrome or Brave, open `chrome://extensions` and switch on "Developer mode" at the top right.
+3. Drag the folder `extension` from the Finder onto that page.
+4. Click the piece of a puzzle beside the address bar and pin "Import to Paperthread".
 
 ### The first start
 
@@ -104,11 +139,16 @@ Your key is kept in the settings folder of your account, where only you can read
 You can speak instead of typing. Whisper, an open model inside the app, writes it down. Your voice does not leave the computer,
 and the recording is not kept.
 
+The button for Chrome and Brave looks at a page only when you press it. It hands the PDF to Paperthread on your own computer and
+sends nothing anywhere else. [What it does with your data](docs/extension-privacy.md) is one short page.
+
 ## Limits
 
 - Word, PowerPoint and Markdown files can look different from the original. For example, a formula inside a line of a Word file
   moves below its paragraph. If a text has many formulas, export it as a PDF and open that.
 - Pictures in a Markdown file are not shown.
+- Comments, links and ink show only in Paperthread, because the PDF stays as it is.
+- The button of the browser takes the PDF that the tab shows. On the page of an article it may ask you to open the PDF first.
 - A folder brings in its PDFs only. A scanned PDF needs text recognition first, and the app names each one that it cannot read.
 
 Found a problem? Open an [issue](https://github.com/deltabydelta/paperthread/issues), but leave private notes out of it.

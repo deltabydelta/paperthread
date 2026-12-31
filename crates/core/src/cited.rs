@@ -5,8 +5,8 @@ use crate::error::{Result, refuse};
 use crate::library::Library;
 use crate::reading::{Reading, Shelf};
 use crate::references::{self, Mark};
-use crate::store;
 use crate::text::{Rect, loose};
+use crate::{replace, store};
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "cited.json";
@@ -65,6 +65,8 @@ struct Spot {
     rects: Vec<Rect>,
     words: String,
     entry: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lost: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -74,7 +76,11 @@ struct Cited {
     places: Vec<Spot>,
     /// The papers that lie beside this one, or those that a project holds.
     beside: Vec<String>,
+    /// The papers that the reader gave the places 1, 2 and 3. The first one is the main source.
+    pinned: Pinned,
 }
+
+pub type Pinned = [Option<String>; 3];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -97,6 +103,8 @@ pub struct PaperCard {
     pub label: String,
     pub title: String,
     pub pages: usize,
+    /// Another one when the paper gets another PDF.
+    pub version: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -134,6 +142,8 @@ pub struct View {
     pub places: Vec<Place>,
     pub beside: Vec<PaperCard>,
     pub cited_by: Vec<PaperCard>,
+    /// Their addresses. The first one is the main source.
+    pub pinned: Pinned,
 }
 
 // ------------------------------------------------------------------------------ changes
@@ -233,21 +243,56 @@ impl Reading {
                     Ok(())
                 })?;
             }
+            if one.cited()?.pinned.contains(&Some(path.clone())) {
+                one.change_cited(|cited| {
+                    unpin(cited, &path);
+                    Ok(())
+                })?;
+            }
         }
         Ok(())
     }
 
+    /// Gives a paper the place 1, 2 or 3 on the page. The place 0 takes it away.
+    pub fn pin(&self, paper: &Self, place: usize) -> Result<()> {
+        let path = paper.path();
+        let here = paper.dir == self.dir || self.beside()?.contains(&path) || paper.beside()?.contains(&self.path());
+        if !here || paper.info.shelf != Shelf::Papers {
+            return refuse(format!("{path} does not lie here"));
+        }
+        if place > 3 {
+            return refuse("The places are 1, 2 and 3");
+        }
+        self.change_cited(|cited| {
+            unpin(cited, &path);
+            if let Some(at) = place.checked_sub(1) {
+                cited.pinned[at] = Some(path);
+            }
+            Ok(())
+        })
+    }
+
     /// Links marked words of the text to a reference.
     pub fn put_place(&self, page: usize, rects: Vec<Rect>, words: &str, entry: &str) -> Result<()> {
-        let inside = |r: &Rect| r.iter().all(|v| (0.0..=1.0).contains(v)) && r[0] < r[2] && r[1] < r[3];
-        if page == 0 || page > self.text()?.pages.len() || rects.is_empty() || !rects.iter().all(inside) {
-            return refuse("These words have no place in the paper");
-        }
+        self.check_place(page, &rects, words)?;
         self.change_work(entry, |_| {})?;
         let (words, entry) = (words.trim().to_owned(), entry.trim().to_owned());
         self.change_cited(|cited| {
             cited.places.retain(|p| p.page != page || p.words != words);
-            cited.places.push(Spot { page, rects, words, entry });
+            cited.places.push(Spot { page, rects, words, entry, lost: None });
+            Ok(())
+        })
+    }
+
+    /// Hands over the places of words that lead to a reference.
+    pub(crate) fn visit_places(&self, change: &mut dyn FnMut(replace::Spot)) -> Result<()> {
+        if self.cited()?.places.is_empty() {
+            return Ok(());
+        }
+        self.change_cited(|cited| {
+            for Spot { page, rects, words, lost, .. } in &mut cited.places {
+                change(replace::Spot::Words { page, rects, text: words, lost });
+            }
             Ok(())
         })
     }
@@ -257,6 +302,10 @@ impl Reading {
         let time = std::fs::metadata(self.dir.join(FILE)).and_then(|m| m.modified()).ok();
         time.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_micros() as u64)
     }
+}
+
+fn unpin(cited: &mut Cited, path: &str) {
+    cited.pinned.iter_mut().filter(|p| p.as_deref() == Some(path)).for_each(|p| *p = None);
 }
 
 // ------------------------------------------------------------------------------ what a page shows
@@ -295,6 +344,7 @@ impl Known {
             label: label.unwrap_or_else(|| paper.info.title.clone()),
             title: paper.info.title.clone(),
             pages: paper.info.pdf.as_ref().map_or(0, |p| p.pages),
+            version: paper.info.version(),
         })
     }
 
@@ -325,7 +375,8 @@ impl Library {
     pub fn references(&self, reading: &Reading) -> Result<View> {
         if reading.info.shelf == Shelf::Projects {
             let (known, papers) = (Known::new(self)?, reading.beside()?);
-            return Ok(View { beside: papers.iter().filter_map(|p| known.card(p)).collect(), ..View::default() });
+            let beside = papers.iter().filter_map(|p| known.card(p)).collect();
+            return Ok(View { beside, pinned: reading.cited()?.pinned, ..View::default() });
         }
         let (list, cited, known, own) = (reading.references()?, reading.cited()?, Known::new(self)?, reading.path());
         let card = |number: usize, text: String, printed: Option<&references::Entry>| {
@@ -355,7 +406,7 @@ impl Library {
             }
         }
         let number = |text: &str| entries.iter().find(|e| e.text == text).map(|e| e.number);
-        let places = cited.places.iter().filter_map(|p| {
+        let places = cited.places.iter().filter(|p| p.lost.is_none()).filter_map(|p| {
             Some(Place { page: p.page, rects: p.rects.clone(), words: p.words.clone(), entry: number(&p.entry)? })
         });
         let mut cited_by: Vec<String> = known
@@ -372,6 +423,7 @@ impl Library {
             marks: list.marks,
             beside: beside.iter().filter_map(|p| known.card(p)).collect(),
             cited_by: cited_by.iter().filter_map(|p| known.card(p)).collect(),
+            pinned: cited.pinned.clone(),
             entries,
         })
     }

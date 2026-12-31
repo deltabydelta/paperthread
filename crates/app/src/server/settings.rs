@@ -1,16 +1,17 @@
-//! The model that helps, and speech.
+//! The model that helps, speech, the keys of the reader, and the button for the browser.
 use super::{In, Site, body, expect, run};
-use crate::{commands, keys, local, speech};
+use crate::{commands, extension, keys, local, speech};
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::{get, post};
-use paperthread_core::engine::{Engine, PRESETS, preset};
+use paperthread_core::engine::{Engine, PRESETS, Settings, preset};
 use paperthread_core::{Library, Result, refuse};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const MOST_SOUND: usize = 60_000_000; // half an hour
@@ -18,6 +19,11 @@ const MOST_SOUND: usize = 60_000_000; // half an hour
 pub fn routes() -> Router<Arc<Site>> {
     Router::new()
         .route("/api/engine", get(|State(s): In| run(s, |s| engines(&s.library))).post(choose))
+        .route("/api/extension", post(|State(s): In| run(s, |_| Ok(json!({"folder": extension::show_folder()?})))))
+        .route(
+            "/api/shortcuts",
+            get(|State(s): In| run(s, |s| Ok(json!(Settings::load(&s.library.root)?.shortcuts)))).post(keep_keys),
+        )
         .route("/api/speech", post(hear).layer(DefaultBodyLimit::max(MOST_SOUND)))
 }
 
@@ -59,6 +65,22 @@ fn engines(library: &Library) -> Result<Value> {
     };
     let local::Found { local, asleep } = local::look(&now);
     Ok(json!({"name": now.name, "known": known, "service": service, "local": local, "asleep": asleep}))
+}
+
+async fn keep_keys(State(site): In, order: Bytes) -> Response {
+    run(site, move |site| {
+        let shortcuts: BTreeMap<String, String> = body(&order)?;
+        let good = |(what, key): (&String, &String)| {
+            what.len() <= 20 && what.chars().all(|c| c.is_ascii_lowercase()) && key.len() <= 40
+        };
+        if shortcuts.len() > 100 || !shortcuts.iter().all(good) {
+            return refuse("These are no shortcuts");
+        }
+        let root = &site.library.root;
+        Settings { shortcuts, ..Settings::load(root)? }.save(root)?;
+        Ok(json!(Settings::load(root)?.shortcuts))
+    })
+    .await
 }
 
 #[derive(Deserialize)]

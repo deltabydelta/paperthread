@@ -15,6 +15,7 @@ The words of this project. Code, documents and pages use them in this sense and 
 | **Tool** | One thing on the desk that a model can use. |
 | **Talk** | The conversation of a reading. |
 | **Passage** | Words that the reader marked in the PDF and asks about. |
+| **Shown** | The paper that was on the screen when the reader sent their words. |
 | **Note** | A checked statement: `said`, `missed`, `question` or `summary`. |
 | **Link** | What a note rests on: a quote that the program found in the PDF, or a box around a figure. |
 | **Idea** | Something that the reader understood, in their own words, on the map. |
@@ -27,6 +28,17 @@ The words of this project. Code, documents and pages use them in this sense and 
 | **Found** | What the registers know about an entry: title, abstract, address, free copies. |
 | **Errand** | The work of getting references in the background. |
 | **Beside** | A paper that is linked with the one that is read, and lies next to it as a tab. In a project: one of its papers. It counts for both, whichever of them it was made from. |
+| **Comment** | What the reader wrote about words of a page. It belongs to the paper and shows in every reading that has the paper. |
+| **Bridge** | Two sentences of two papers that the reader has linked. On the page it is called a link. |
+| **Ink** | Lines that the reader drew on a page with the pen. One line is a stroke. |
+| **Remarks** | All of these together: comments, bridges and ink. |
+| **Marking** | The words that are marked on a page now. They are gone with the next click. A **run** is these words from the first to the last. |
+| **Taken** | What a removal or the eraser took away, exactly as it was, so that it can be put back. |
+| **Pinned** | A paper with a place in a reading, 1 to 3. Place 1 is the **main source**. Only the reader gives a place. |
+| **Pane** | One paper on the screen. There are up to three. |
+| **Gap** | The room that a page opens below a line for a comment. The **cut** says where it opens, the **gutter** is the white between two columns. |
+| **Replaced** | A paper that got another PDF. What the reader had marked moves to the same words in it. What is not there is **lost**: it is kept without a place. |
+| **Extension** | The button in Chrome and Brave that brings the PDF of a page into a project. |
 | **Document** | A file that the reader brings: a PDF, or one of another kind that becomes a PDF. |
 | **Original** | The document of another kind that the PDF of a paper was made from. |
 | **Bring in** | Save a document because of another paper, and link the two. |

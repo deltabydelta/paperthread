@@ -1,4 +1,4 @@
-// Books and papers for a topic, in place of the PDF. Like paper.js it can: draw, show, place.
+// Books and papers for a topic, in place of the PDF. Like panes.js it can: setLinks, show, place.
 import { $, make, smooth } from "./common.js";
 
 export function openSources({ pick, moved }) {
@@ -26,7 +26,6 @@ export function openSources({ pick, moved }) {
   }
 
   return {
-    opened: Promise.resolve(),
     fill(sources) {
       const now = JSON.stringify(sources);
       if (now === drawn) return;
@@ -35,7 +34,7 @@ export function openSources({ pick, moved }) {
         ...(sources.length ? sources.map(source) : [make("p", { className: "quiet",
           textContent: "Nothing yet. What supports or corrects your words will be listed here. You can ask for something to read." })]));
     },
-    draw(all, chosen) {
+    setLinks(all, chosen) {
       links = all;
       active = chosen;
       const id = links.find(l => l.key === active)?.id;

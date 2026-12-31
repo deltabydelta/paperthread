@@ -46,7 +46,9 @@ command git archive HEAD | tar -x -C "$work/code"
 ! LC_ALL=C grep -rliFf "$words" --exclude-dir=.git "$work/code" || stop "These files hold a private word"
 git -C "$work/code" add -A
 git -C "$work/code" diff --cached --quiet || git -C "$work/code" commit -qm "$app $version${out:+, documents}"
-notes="$(awk -v v="## $version " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md)"
+# What is new for people who have the last public version: everything above its heading
+last="$(gh release view --repo "$who/$name" --json tagName --jq .tagName 2>/dev/null || true)"
+notes="$(awk -v new="## $version " -v old="## ${last#v} " 'index($0, new) == 1 { on = 1 } new != old && index($0, old) == 1 { exit } on' CHANGELOG.md)"
 [ -n "$notes" ] || stop "CHANGELOG.md says nothing about $version"
 
 # Homebrew: the tap is the repository homebrew-tap of the same account

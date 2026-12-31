@@ -11,6 +11,8 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_normalization::UnicodeNormalization;
 
 const MIN_QUOTE_WORDS: usize = 5;
+/// So many words before and behind a point are looked at for the ends of its sentence.
+const MOST_OF_A_SENTENCE: usize = 80;
 /// Signs that belong to what follows a quote.
 const LOOSE_ENDS: [char; 4] = [',', ';', ':', '-'];
 const SIGNS: &str = "-<>=≤≥±~≈";
@@ -33,6 +35,29 @@ pub struct Words {
     /// Width and height of every page in points.
     pub pages: Vec<[f32; 2]>,
     pub words: Vec<Word>,
+}
+
+/// What stands between a word and the next one when both are read together.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum After {
+    Space,
+    /// A line end cut the word in two: its hyphen goes.
+    Joins,
+    /// The same, and the hyphen belongs to the word.
+    KeepsHyphen,
+}
+
+/// A word as a page needs it, so that the reader can mark it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Marked {
+    pub text: String,
+    pub rect: Rect,
+    pub line: usize,
+    pub block: usize,
+    /// Words with the same number belong to one sentence, heading or caption.
+    pub sentence: usize,
+    pub after: After,
 }
 
 /// A run of words that equals a quote: index of the first and the last one.
@@ -214,6 +239,27 @@ impl PaperText {
         out
     }
 
+    /// The words of a page in their order, with everything that is needed to mark some of them.
+    pub fn words_on(&self, page: usize) -> Vec<Marked> {
+        let mut sentence = 0;
+        let here = (0..self.words.len()).filter(|&i| self.words[i].page == page);
+        here.map(|i| {
+            let (word, text) = (&self.words[i], self.display((i, i)));
+            let after = match self.words.get(i + 1).filter(|_| self.is_split(i + 1)) {
+                Some(next) if self.is_real_hyphen(&text, &self.display((i + 1, i + 1))) || next.page != page => {
+                    After::KeepsHyphen
+                }
+                Some(_) => After::Joins,
+                None => After::Space,
+            };
+            let own = sentence;
+            sentence += usize::from(self.ends_after(i));
+            let Word { line, block, .. } = *word;
+            Marked { text, rect: self.fractions(page, word.bounds), line, block, sentence: own, after }
+        })
+        .collect()
+    }
+
     /// One page as text, line by line, with an empty line between blocks.
     pub fn page_text(&self, page: usize) -> String {
         let mut out = String::new();
@@ -233,6 +279,15 @@ impl PaperText {
 
     /// Runs of words that equal the quote and start and end at whole words.
     pub fn runs(&self, quote: &str, page: Option<usize>) -> Vec<Run> {
+        self.runs_of(quote, page, true)
+    }
+
+    /// The same for words that a hand has marked: the first and the last one can be cut, and the run has them whole.
+    pub(crate) fn runs_with_cut_ends(&self, marked: &str) -> Vec<Run> {
+        self.runs_of(marked, None, false)
+    }
+
+    fn runs_of(&self, quote: &str, page: Option<usize>, whole: bool) -> Vec<Run> {
         let (wanted, _) = comparable([quote]);
         let (Some(&start), n) = (wanted.first(), wanted.len()) else { return Vec::new() };
         (0..(self.chars.len() + 1).saturating_sub(n))
@@ -244,7 +299,7 @@ impl PaperText {
                 let (before, after) = (&self.chars[at - before..at], &self.chars[at + n..at + n + after]);
                 let cut = before.iter().chain(after).any(|c| c.is_alphanumeric())
                     || (start.is_ascii_digit() && before.last().is_some_and(|&c| SIGNS.contains(c)));
-                (!cut && page.is_none_or(|p| self.words[first].page == p)).then_some((first, last))
+                (!(whole && cut) && page.is_none_or(|p| self.words[first].page == p)).then_some((first, last))
             })
             .collect()
     }
@@ -290,6 +345,45 @@ impl PaperText {
         }
         let text = self.display((first, last)).trim_end_matches(LOOSE_ENDS).to_owned();
         Place { page: self.words[first].page, text, rects: self.rects((first, last)) }
+    }
+
+    /// The sentence that is printed at a point of a page, given in fractions of its width and height.
+    pub fn sentence_at(&self, page: usize, x: f32, y: f32) -> Option<Place> {
+        let &[w, h] = self.pages.get(page.checked_sub(1)?)?;
+        let (x, y) = (x * w, y * h);
+        let away = |b: [f32; 4]| [(b[0] - x).max(x - b[2]).max(0.0), (b[1] - y).max(y - b[3]).max(0.0)];
+        let on_page = (0..self.words.len()).filter(|&i| self.words[i].page == page);
+        // the gap between two words, or half of the one between two lines
+        let near = on_page.filter(|&i| {
+            let (b, [dx, dy]) = (self.words[i].bounds, away(self.words[i].bounds));
+            dx <= b[3] - b[1] && dy <= 0.5 * (b[3] - b[1])
+        });
+        let far = |i: &usize| away(self.words[*i].bounds).iter().map(|d| d * d).sum::<f32>();
+        let at = near.min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        let first = (at.saturating_sub(MOST_OF_A_SENTENCE)..at)
+            .rev()
+            .find(|&i| self.ends_after(i))
+            .map_or_else(|| at.saturating_sub(MOST_OF_A_SENTENCE), |i| i + 1);
+        let end = (at + MOST_OF_A_SENTENCE).min(self.words.len() - 1);
+        let last = (at..end).find(|&i| self.ends_after(i)).unwrap_or(end);
+        Some(self.place((first, last)))
+    }
+
+    /// Does a sentence, a heading or a caption end with word i?
+    fn ends_after(&self, i: usize) -> bool {
+        let Some(next) = self.words.get(i + 1) else { return true };
+        let word = &self.words[i];
+        let goes_on = next.text.starts_with(char::is_lowercase);
+        if word.page != next.page {
+            return true;
+        }
+        if word.block != next.block && !goes_on {
+            return true;
+        }
+        let raised = |k: usize| self.words[k].text.chars().all(|c| c.is_ascii_digit() || ",-\u{2013}".contains(c));
+        // "vessels." with the raised number of a reference behind it
+        let k = if i > 0 && raised(i) && next.text.starts_with(char::is_uppercase) { i - 1 } else { i };
+        !goes_on && !next.text.starts_with(|c: char| c.is_ascii_digit()) && ends_a_sentence(&self.words[k].text)
     }
 
     /// One box per printed line, as far as the run stands on its first page. Wide gaps, as in a table, stay free.
@@ -378,6 +472,17 @@ impl PaperText {
             self.words.iter().filter(|t| t.page == page && inside(t.bounds)).map(|t| t.text.as_str()).collect();
         words.join(" ")
     }
+}
+
+/// "times." and "times.12" and "times.)" end a sentence, "et al." and "A." do not.
+fn ends_a_sentence(word: &str) -> bool {
+    const SHORT: [&str; 14] =
+        ["al", "fig", "figs", "eq", "eqs", "ref", "refs", "vs", "dr", "no", "tab", "i.e", "e.g", "cf"];
+    let word = word.trim_end_matches(|c: char| c.is_ascii_digit() || ")]\"'\u{201d}\u{2019},-\u{2013}".contains(c));
+    let Some(stem) = word.strip_suffix(['.', '?', '!']) else { return false };
+    let stem = stem.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let initial = stem.chars().count() == 1 && stem.starts_with(char::is_uppercase);
+    !initial && !SHORT.contains(&stem.to_lowercase().as_str())
 }
 
 fn open_ligature(c: char) -> Vec<char> {

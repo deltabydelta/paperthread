@@ -35,6 +35,12 @@ export async function browser(home, pictures) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   ({ sessionId: session } = await send("Target.attachToTarget", { targetId, flatten: true }));
   await send("Page.enable"); await send("Runtime.enable"); await send("Log.enable");
+  const page = pageOf(send, errors, pictures);
+  return Object.assign(page, { async close() { await send("Browser.close").catch(() => {}); chrome.kill(); } });
+}
+
+/** What a test does with a page. `send` gives an order to it. */
+export function pageOf(send, errors, pictures) {
   const page = {
     errors, send,
     async go(url) { await send("Page.navigate", { url }); },
@@ -59,7 +65,6 @@ export async function browser(home, pictures) {
       mkdirSync(pictures, { recursive: true });
       writeFileSync(join(pictures, `${name}.png`), await page.look());
     },
-    async close() { await send("Browser.close").catch(() => {}); chrome.kill(); },
   };
   return page;
 }

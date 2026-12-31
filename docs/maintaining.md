@@ -18,6 +18,7 @@ A layer asks only the one above it in this table. When a change needs two layers
 | To change | Look in |
 |---|---|
 | how text and places are read from a PDF | `core/pdf.rs`, `core/text.rs` |
+| the title of a PDF that comes without a name | `core/title.rs`. Try it on real papers: `cargo run -p paperthread-core --example titles -- *.pdf` |
 | which kinds of files open, and how they become a PDF | `core/convert.rs`, `core/markdown.toml` |
 | what a note must have | `core/notes.rs` |
 | how the list of references and the citations are read | `core/references.rs` |
@@ -32,9 +33,21 @@ A layer asks only the one above it in this table. When a change needs two layers
 | the public registers | `app/registers/`, one file for each |
 | getting references in the background | `app/errands.rs` |
 | the built in browser | `app/browser.rs`; its bar in `web/browser.js` |
+| the button in Chrome and Brave | `extension/`: `popup.js` asks, `worker.js` gets the PDF, `find.js` finds it (the app uses it too). The program's side is `app/extension.rs` |
 | speech | `app/speech.rs`, `web/speech.js` |
 | what the pages can ask for | `app/server/`, one file for each area |
-| the page of a paper | `web/reading.js` puts together `paper.js` (the PDF), `talk.js`, `marked.js` and `references/`; the lines to pull are `divider.js` |
+| the reading page | `web/reading.js` puts everything together: `panes.js` (which papers are on the screen, jumps and the way back), `talk.js`, `side.js`, `marked.js` (marked words and the right click), `references/` and `remarks/`; the lines to pull are `divider.js` |
+| one paper on the screen | `web/pane.js` draws it with its marks and gaps, `web/pdfs.js` opens each PDF once |
+| where a page opens for a comment | `web/gaps.js`. Measure it with `tools/cuts.mjs` before and after a change |
+| comments, bridges, ink | the form in `core/remarks.rs`, the pages in `web/remarks/`, one file for each |
+| the answer of the helper to a comment | a note without a place of its own: `Library::answer` in `core/remarks.rs` checks it like a note, the helper's rules for it are in `guide/pages.md`, `web/remarks/answers.js` shows it |
+| undo and redo | each arm in `app/server/remarks.rs` answers with the order that takes it back; the two lists are in `web/remarks/state.js`, the arrows in `history.js` |
+| marking words | `web/marking.js` (the hand), `web/words.js` (which words). Measure it with `tools/drags.mjs` before and after a change |
+| a key, and what it does | one line in the table of `web/shortcuts.js`, with the button that it presses, or with `onKey(name, ...)` where the work is done. The settings (`web/settings.js`), the menus and the titles follow by themselves. `web/keys.js` says what a pressed key is called and which ones the reader may give |
+| what Esc cancels, and in which order | `web/escape.js`. A new thing to cancel gets a name in `ORDER`, and a box to write in uses `onEscapeIn` |
+| another PDF for a paper | `core/replace.rs` |
+| the column of papers, tabs, places, the menu of a paper | `web/references/papers.js`, `tabs.js`, `paper.js` |
+| how it looks | `web/style.css` for what several pages share, `web/reading.css` and `web/start.css` for one page each, so that a name of one never reaches the other |
 | what the left side shows, and the dot for news | `web/side.js`. What a press leads to is brought into sight with `turnTo`, what comes by itself only with `tellNews` |
 | the start page | `web/home.js`, `web/engine.js` |
 | the ways to add a document | `web/add.js`, a folder in `web/folder.js`, what is dropped in `web/drops.js`; the sheet behind "+ Add" in `web/references/add.js` |
@@ -54,7 +67,7 @@ tests can stand in for it.
 command line can offer it too, through the same function.
 
 **Something the reader can do on a page.** One variant of the enum `Act` in the file of its area in `app/server/`. The
-page sends it with `act("name", {...})`. Unknown orders are refused by themselves.
+page sends it with `act("name", {...})`. Unknown orders are refused by themselves. A new act of `remarks.rs` also answers with its `undo`.
 
 **A file in the library.** Its form belongs into the core, with `#[serde(default)]` for everything new, because old
 libraries must open for ever. Say in `design.md` what it holds.
@@ -73,13 +86,28 @@ A packed Mac app is held to rules that a plain build never meets: what it may lo
 microphone. To try the browser under these rules, put the debug build into a copy of the packed app, sign it again as
 the release does, and run `PAPERTHREAD=<that copy>/Contents/MacOS/paperthread python tools/browser.py http://example.com`.
 
-`check.sh` runs the format, the lints, all Rust tests, the layout of the map and the pages in a browser without a
-window. On a Mac it also runs `tools/webkit.mjs`: the app draws with WebKit, which behaves unlike Chrome in some places. What
-only WebKit shows gets its check there. The tests start the real program and speak to it as a person would. Services from outside are stood in for by
+`check.sh` runs the format, the lints, all Rust tests, the layout of the map, the cuts for comments, the words of a drag and the pages in a browser without a
+window. `tools/trial.mjs` holds what the page checks share. On a Mac it also runs `tools/webkit.mjs`: the app draws with WebKit, which behaves unlike Chrome in some places. What
+only WebKit shows gets its check there. `tools/extension.mjs` tries the extension in Chrome and in Brave, with folders of its own. Give a list in a check more rows than fit on the screen, or nothing in it can jump. The tests start the real program and speak to it as a person would. Services from outside are stood in for by
 small servers in the tests, so no test needs the internet and none sends anything out.
 
 After a change in `core/references.rs`, read a folder of real papers again and compare the counts: there are more ways to
 print a list of references than any test holds.
+
+## The button for Chrome and Brave
+
+The app carries `extension/` among its resources, and the settings show it to the reader, who loads it into the browser by hand.
+`release_mac.sh` lets both browsers load it from the packed app and then looks at the signature again.
+
+`tools/pack_extension.sh` makes the file for the store, `target/extension.zip`. The texts, the reasons for the rights and the
+pictures for the store are in `docs/store/`. A new version needs a higher number in `extension/manifest.json`, and the store looks
+at it again before it goes out.
+
+The browser knows an extension by its id, which comes from a key. `manifest.json` holds the public key, so that the folder has the
+same id on every computer. `EXTENSIONS` in `app/extension.rs` names the ids that may speak with the program. The store makes a key of
+its own at the first upload: copy it from the tab "Package", "View public key", into `manifest.json`, and put its id first in
+`EXTENSIONS`. A test compares the two. An app that is older than this change does not let the extension of the store in, so the app
+has to be public first.
 
 ## Parts from outside
 

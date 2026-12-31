@@ -31,6 +31,7 @@ impl Bench {
         c.arg("--library").arg(&self.library).args(args).env("HOME", self.folder.path());
         c.env("XDG_CACHE_HOME", self.folder.path().join("cache"));
         c.env("OLLAMA_HOST", "127.0.0.1:9"); // nobody is there: the person's own models are not for tests
+        c.env("PAPERTHREAD_WINDOW", "hidden"); // no window comes up in front of the person
         c
     }
 

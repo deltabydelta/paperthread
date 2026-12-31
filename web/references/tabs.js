@@ -1,35 +1,27 @@
-// The papers that lie on top of each other: the one that is read and those that lie beside it, or the papers of a project.
-import { $, button, count, make } from "../common.js";
-import { showPapers, showWaysToAdd } from "./add.js";
-import { isProject, mainPaper, onChange, putAway, referencesOf, shownPaper } from "./state.js";
+// The papers of the reading in a row above the pages: the one that is read and those that lie beside it, or the papers of a
+// project. While the list of papers is open, only the name of the paper on the screen stands here. Several papers on the
+// screen have their names above their pages.
+import { $, button, make } from "../common.js";
+import { onKeys } from "../shortcuts.js";
+import { addButton } from "./add.js";
+import { showPaperMenu } from "./paper.js";
+import { isOpen, MOST_TABS } from "./papers.js";
+import { canPutAway, isProject, onChange, openPaper, papers, pinned, putAway, shownPaper, shownPapers } from "./state.js";
 
-const MOST_TABS = 8;             // a project with more papers shows one tab and a list
-
-function tab({ path, label, title }, turnTo, close) {
-  const on = path === shownPaper(), name = button(label, () => turnTo(path));
+function tab({ path, label, title }) {
+  const on = path === shownPaper(), place = pinned().indexOf(path) + 1, name = button(label, () => openPaper(path));
   Object.assign(name, { title, ariaPressed: String(on) });
-  return make("span", { className: `tab${on ? " on" : ""}` }, name, close && Object.assign(button("×", () => putAway(path), "close"),
-    { title: `Take it ${isProject() ? "out of this project" : "away from this paper"}. It stays in your library`, ariaLabel: `Close ${label}` }));
+  const node = make("span", { className: `tab${on ? " on" : ""}` }, place ? make("b", { className: "place", textContent: place }) : null, name,
+    canPutAway(path) && !isOpen() ? Object.assign(button("×", () => putAway(path), "close"),
+      { title: `Take it ${isProject() ? "out of this project" : "away from this paper"}. It stays in your library`, ariaLabel: `Close ${label}` }) : null);
+  node.addEventListener("contextmenu", e => { e.preventDefault(); showPaperMenu(e, path); });
+  return node;
 }
 
-/** A button that opens a sheet below it. */
-function opener(text, title, show) {
-  const node = button(text, () => show(node.getBoundingClientRect()), "more");
-  return Object.assign(node, { title });
+export function drawTabs() {
+  const all = papers(), shown = shownPapers(), few = !isOpen() && all.length <= MOST_TABS;
+  $("tabs").classList.toggle("one", isOpen());       // a long name must not push the tools into another row
+  $("tabs").replaceChildren(...all.filter(p => few || (shown.length < 2 && shown[0] === p.path)).map(tab), ...(isOpen() ? [] : [addButton()]));
 }
 
-function tabsOfProject(papers, turnTo) {
-  const close = papers.length > 1;               // a project without papers would be of no use
-  if (papers.length <= MOST_TABS) return papers.map(p => tab(p, turnTo, close));
-  return [...papers.filter(p => p.path === shownPaper()).map(p => tab(p, turnTo, close)),
-    opener(`All ${count(papers.length, "paper", "papers")}`, "Show another paper of this project", showPapers)];
-}
-
-export function setUpTabs(turnTo) {
-  onChange(() => {
-    const { beside } = referencesOf(mainPaper());
-    const tabs = isProject() ? tabsOfProject(beside, turnTo)
-      : [tab({ path: mainPaper(), label: "This paper", title: $("title").textContent }, turnTo), ...beside.map(p => tab(p, turnTo, true))];
-    $("tabs").replaceChildren(...tabs, opener("+ Add", `Put a paper, a file or a text ${isProject() ? "into this project" : "beside this one"}`, showWaysToAdd));
-  });
-}
+export const setUpTabs = () => { onChange(drawTabs); onKeys(drawTabs); };

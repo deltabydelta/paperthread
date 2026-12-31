@@ -4318,7 +4318,7 @@ dependencies = [
 
 [[package]]
 name = "paperthread"
-version = "0.6.0"
+version = "0.9.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4340,7 +4340,7 @@ dependencies = [
 
 [[package]]
 name = "paperthread-core"
-version = "0.6.0"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "dirs 6.0.0",

@@ -1,8 +1,9 @@
-// The sheets above the PDF: what can be put beside the paper that is read or into the project, and the papers of a large project.
+// The sheet of what can be put beside the paper that is read, or into the project.
 import { waysToAdd } from "../add.js";
 import { ask, button, facts, make } from "../common.js";
 import { floating } from "../floating.js";
-import { addFile, mainPaper, openBeside, referencesOf, say, visit } from "./state.js";
+import { onKey, withKey } from "../shortcuts.js";
+import { addFile, isProject, mainPaper, openBeside, referencesOf, say, visit } from "./state.js";
 
 const sheet = floating("pick");
 
@@ -33,14 +34,8 @@ function choice(papers) {
 
 const library = papers => papers.length ? choice(papers) : [make("p", { className: "quiet", textContent: "Every paper of your library is open here." })];
 
-/** All papers of the project. */
-export function showPapers(box) {
-  sheet.fill(...choice(referencesOf(mainPaper()).beside));
-  sheet.show(box);
-}
-
 /** `box` is the place of the button, which may be drawn anew while the library answers. */
-export async function showWaysToAdd(box) {
+async function showWaysToAdd(box) {
   let overview;
   try { overview = await ask("/api/overview"); } catch (problem) { return say(problem.message); }
   const web = () => { sheet.close(); visit({}, mainPaper()); };
@@ -49,3 +44,11 @@ export async function showWaysToAdd(box) {
     make("h2", { textContent: "From your library" }), ...library(others(overview)));
   return sheet.show(box);
 }
+
+/** The button that opens the sheet. */
+export function addButton() {
+  const add = button("+ Add", () => showWaysToAdd(add.getBoundingClientRect()), "more");
+  add.title = withKey(`Put a paper, a file or a text ${isProject() ? "into this project" : "beside this one"}`, "open");
+  return add;
+}
+onKey("web", () => { visit({}, mainPaper()); });

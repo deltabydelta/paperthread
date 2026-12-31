@@ -57,6 +57,51 @@ The page sends one file after the other, so the reader sees how far it is, and a
 reason. More than 30 PDFs are only added after a question, because a folder is quickly chosen by mistake. Papers that came
 with a folder and were never read alone are kept off the map and folded in the list, as fetched references are.
 
+**The paper on the screen comes first.** The page sends with each message which paper was shown, and the helper begins with that
+one. It looks further when the reader names other papers or asks about all of them, and when the paper on the screen does not
+have the answer; then it says where the answer comes from. This is a rule in the helper's instructions and no filter in the
+program: a filter would keep a helper from the paper that has the answer. It also saves time and money. Measured on
+2026-12-29 with 42 published papers: about 24,000 tokens for an average paper, so 30 papers fill about 0.7 million of the one
+million that Claude can hold, and all 42 nearly all of it.
+
+**Comments, bridges and ink stay out of the PDF.** They stand in `remarks.json` and `ink.json` beside the copy of the paper, so they belong to
+the paper and show in every reading that has it. A PDF that is written again could break, its checksum would change, and other
+programs show comments in ways of their own. A bridge is stored once, at the paper where it began, like a link between two papers.
+
+**Every change can be taken back.** The answer to each change names the order that undoes it, and that order is an ordinary change with an
+answer of the same kind. So the page keeps two lists of orders and knows nothing about what they do. What was removed comes back with its
+name, its time and its place among the others. It does not come back onto another PDF.
+
+**The program says where a word is printed.** Until 0.7.0 the browser marked the words. It follows the letters of a stand in font that PDF.js
+lays below the picture, and on a page 800 pixels wide these are 1 to 2 pixels off as a rule and up to 28 at the worst. Now the page asks for the words with their
+places, the same that quotes are checked with, and marks whole words that a drag covers for at least about one letter
+(`web/words.js`). A word that a line end cut in two is marked whole. Measured on 2026-12-29 in WebKit with drags over 180 phrases of 15 papers, against the
+places that poppler reads: with the notes open 152 were marked exactly before and 179 after, on a wide page 159 and 179. The last one is a word that a
+line end cuts in two. A marking stays on one page, because a comment does too.
+
+**What the reader clicks through keeps still.** A row of the column is made once and only told what has changed, a long name has two lines at
+most, and what changes with the paper has a place of one size in the bar. A tool that is of no use now is grey and does not disappear.
+
+**A page opens for a comment.** The reader wanted their words in line with the text, as on paper with room between the lines. PDF.js
+draws a page as one picture, so the picture is cut and drawn again in pieces, and the text that can be marked moves with it.
+Where to cut is decided by the ink alone (`web/gaps.js`): PDFs do not say what a column is. In two columns only the one
+with the comment moves, until something crosses both. Measured on 2026-12-29 with `tools/cuts.mjs`, every line of a page
+cut once: eleven published papers, 11,597 cuts, no word torn from left to right. 40 cuts touch the tail of a letter where the
+lines stand too close, and in one old journal 362 go through the sideways stamp in the margin. Six of the papers had not been
+used while the rules were written.
+
+**The reader says what the main source is.** A paper gets the place 1, 2 or 3 by hand and never from the program. When a link leads away,
+the page remembers where every paper stood before the first jump, and one button brings all of it back. A link never takes
+the place of the main source or of the paper that it starts from.
+
+**A pen is a mode.** A drag with three fingers reaches the program as an ordinary drag, which marks words. So there is a button for
+the pen. A line that ends in another paper is meant as a link, and leaves no ink.
+
+**Another PDF for the same paper.** The reader often has the abstract first and the full text later. Quotes, comments and ends
+of bridges are looked up by their words in the new PDF. Boxes and ink have no words, so they go where the words around them
+went, and only when two of these agree. What is not found keeps its old place and the checksum of its PDF, so that nothing is lost and
+it comes back with the old PDF.
+
 **Whisper writes down speech, on this computer.** The first version used Apple's recognition. It wrote "mint pomer pressure"
 for "mean pulmonary pressure", and it hung on an empty recording. Compared on 2026-12-26 with 144 recordings, 6 sentences
 from the field spoken by 12 machine voices, with and without background noise. Six of the voices belong to other languages
@@ -101,6 +146,21 @@ The reader goes there in the built in browser, with their own login where one is
 click. The page itself hands the file over, because a download by the system comes without the cookies of the login.
 That browser has a store of its own, sees nothing of this program, and cannot open its pages.
 
+**The button in Chrome and Brave starts the program itself.** The browser calls this native messaging: it starts `paperthread`,
+and the two speak over standard input and output. A web address on this computer would have been the other way, but then every
+page of the web could knock at it, and the window would have to be open. The browser lets only our extension in. The app writes
+down at each start where it is, in a small file in the folder of the browser, because the browser looks there and nowhere else.
+
+The extension asks for three rights: to look at the page when it is pressed, to run its few lines there, and to speak with this
+program. It has no right to read other pages. The page fetches its own PDF, so the login counts. A page may not fetch from another
+site, and in place of a right to read all sites the reader opens the PDF and presses the button there. The owner works in this way
+anyway: open the PDF, then press. The extension and the built in browser find the PDF with the same script, `extension/find.js`.
+
+**A PDF from a tab gets its title from its first page.** A tab with a PDF often knows only a number. `core/title.rs` takes the
+title that the file gives itself when the page has the same words, or else the largest letters. Tried on 2026-12-30 with 43
+papers: 41 titles were right, one had letters that the file itself garbles, and one page prints its title no larger than its
+text. That paper keeps the name of its file.
+
 **A cited paper is read as a neighbour.** The helper can read and quote a paper that the open one cites, that cites it, or
 that lies beside it. Everything else in the library stays closed to it.
 
@@ -112,7 +172,8 @@ program names words that they never used. Every link has a reason in one sentenc
 line always means something.
 
 **Plain files.** `papers/<name>/` holds `paper.pdf`, `reading.json`, `notes.json`, `talk.jsonl`, `sources.json` and
-`cited.json` (the references that were looked up, the links to other papers, and the papers that lie beside it).
+`cited.json` (the references that were looked up, the links to other papers, the papers that lie beside it, and the places 1 to 3).
+`remarks.json` holds the comments and bridges of a paper, `ink.json` what was drawn on it, and `remarks.md` is the page for people. `replaced-1.pdf` and so on are PDFs that it had before.
 A paper that was made from another kind of file has that file as `original.docx`, `original.md` and so on.
 `projects/<name>/` holds the same without `paper.pdf`, and its `cited.json` names its papers.
 `ideas/<name>.json` holds an idea. Beside them the program writes Markdown for people and for other programs. The same
@@ -130,16 +191,23 @@ only when there are words or when the time is over. A new helper reads the notes
 | Key of a service | your account's settings folder, mode 600, sent only over https or to this computer |
 | Titles of sources | Crossref and the address of the source, to check that it exists |
 | References that you look up | the registers get the words of the reference, nothing about you |
+| A PDF from Chrome or Brave | from the page to this program, on the same computer |
 | Sites in the built in browser | the sites themselves, as in any browser |
 
 ## Tests
 
 | Check | Command |
 |---|---|
-| The next three together, with format and lints | `tools/check.sh [folder for pictures]` |
+| Everything except the last five, with format and lints | `tools/check.sh [folder for pictures]` |
 | Rules, program, tools, services (stand ins) | `cargo test` |
 | Pages in a real browser without a window | `node tools/pages.mjs [folder for pictures]` |
-| Layout of the map | `node --test tools/layout.test.mjs` |
+| Layout of the map, the cuts for comments, the words of a drag | `node --test tools/layout.test.mjs tools/gaps.test.mjs tools/words.test.mjs` |
+| What a reader does with papers: comments, links, pen, places | `node tools/papers.mjs [folder for pictures]` |
+| Nothing moves under the hand: column, bar, panes, panel of references | `node tools/steady.mjs [folder for pictures]` |
+| The same in the engine of the Mac app | `node tools/webkit.mjs [folder for pictures]` |
+| The extension in Chrome and in Brave | `node tools/extension.mjs [folder for pictures]` |
+| The cuts for comments on real papers | `node tools/cuts.mjs <folder with PDFs>` |
+| Marking words on real papers | `node tools/drags.mjs <folder with PDFs> [page]` |
 | The built in browser in the hidden window | `python tools/browser.py [address of a page]` |
 | Quotes copied from the printed text are found again | `cargo run --release -p paperthread-core --example roundtrip -- *.pdf` |
 | Text and places against poppler | `python tools/referee.py <folder with PDFs>` |

@@ -180,11 +180,15 @@ fn a_statement_can_rest_on_a_paper_that_is_cited() {
 fn a_question_can_be_about_marked_words() {
     let desk = desk();
     let paper = citing(&desk);
-    let passage = Passage { paper: None, page: 1, text: "in trees [2]".into(), rects: vec![[0.1, 0.1, 0.2, 0.2]] };
-    paper.talk().ask("What is meant here?", Some(passage.clone())).unwrap();
+    let passage =
+        Passage { paper: None, page: 1, text: "in trees [2]".into(), rects: vec![[0.1, 0.1, 0.2, 0.2]], lost: None };
+    paper.talk().ask("What is meant here?", Some(passage.clone()), None).unwrap();
+    paper.talk().ask("And in this one?", None, Some("papers/smith-2020".into())).unwrap();
     paper.talk().say("Thanks.").unwrap();
     let messages = paper.talk().messages().unwrap();
     assert_eq!((messages[0].about.as_ref(), messages[1].about.as_ref()), (Some(&passage), None));
+    let shown: Vec<_> = messages.iter().map(|m| m.shown.as_deref()).collect();
+    assert_eq!(shown, [None, Some("papers/smith-2020"), None], "the paper on the screen is kept with the words");
 }
 
 #[test]

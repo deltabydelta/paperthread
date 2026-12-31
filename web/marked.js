@@ -1,9 +1,15 @@
-// The menu for words that the reader has marked in the PDF: ask the helper about them, find their reference, copy them.
-import { ask, make, sendsWithEnter } from "./common.js";
+// The menu of a right click on a page: for words that the reader has marked, for a linked sentence, or for the paper itself.
+import { ask, isMac, make, sendsWithEnter } from "./common.js";
+import { onEscape } from "./escape.js";
 import { floating } from "./floating.js";
+import { showMenu } from "./menu.js";
 import { findReference } from "./references/find.js";
+import { showPaperMenu } from "./references/paper.js";
+import { linkFrom } from "./remarks/bridges.js";
+import { commentOn } from "./remarks/comments.js";
+import { onKey, withKey } from "./shortcuts.js";
 
-const menu = floating("menu"), sheet = floating("question");
+const sheet = floating("question");
 
 function askAbout(marked, { api, name, sent }) {
   const words = make("textarea", { rows: 2, ariaLabel: "Your question", placeholder: "What do you want to know?" });
@@ -26,17 +32,33 @@ function askAbout(marked, { api, name, sent }) {
 }
 
 /** `helper()` gives the name of the model that is chosen now. */
-export function setUpMarked({ evidence, scroller, api, helper, sent }) {
-  scroller.addEventListener("contextmenu", e => {
-    const marked = evidence.marked();
-    if (!marked) return;                  // nothing is marked: the usual menu
+export function setUpMarked({ evidence, room, api, helper, sent }) {
+  const questionOn = marked => askAbout(marked, { api, name: helper(), sent });
+  room.addEventListener("contextmenu", e => {
+    const pane = evidence.paneAt(e.clientX, e.clientY);
+    if (!pane || e.target.closest(".remark")) return;      // the box of a comment keeps the usual menu
     e.preventDefault();
-    const choice = (text, onclick) => make("button", { type: "button", role: "menuitem", textContent: text,
-      onclick: () => { menu.close(); onclick(); } });
-    menu.fill(make("div", { role: "menu" },
-      choice(`Ask ${helper()} about this`, () => askAbout(marked, { api, name: helper(), sent })),
-      choice("Find this reference and put it here", () => findReference(marked)),
-      choice("Copy", () => navigator.clipboard.writeText(marked.words))));
-    menu.show({ left: e.clientX, right: e.clientX, top: e.clientY - 8, bottom: e.clientY - 4 });
+    const links = pane.spotsAt(e).filter(s => s.menu), ofLinks = links.flatMap(s => s.menu(links.length > 1));
+    // a right click on a word that nothing belongs to means this word
+    if (!pane.marked() && !links.length && !document.body.classList.contains("writing")) pane.markWord(e.clientX, e.clientY);
+    const marked = pane.marked(), ofWords = !marked ? [] : [
+      [withKey(`Ask ${helper()} about this`, "ask"), () => questionOn(marked)],
+      [withKey("Leave a comment", "comment"), () => commentOn(marked)],
+      [withKey("Link it to another sentence", "link"), () => linkFrom(marked)],
+      [withKey("Find this reference and put it here", "reference"), () => findReference(marked)],
+      ["Copy", () => navigator.clipboard.writeText(marked.words)]];
+    if (!marked && !links.length) return void showPaperMenu(e, pane.path);
+    return void showMenu(e, marked && links.length ? [...ofWords, null, ...ofLinks] : [...ofWords, ...ofLinks]);
+  });
+  onEscape("marked", () => evidence.unmark());
+  for (const [name, act] of Object.entries({ ask: questionOn, comment: commentOn, link: linkFrom, reference: findReference })) {
+    onKey(name, () => { const marked = evidence.marked(); return marked ? void act(marked) : false; });
+  }
+  addEventListener("keydown", e => {        // to copy is always the same key
+    if (e.key.toLowerCase() !== "c" || !(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
+    const marked = getSelection().isCollapsed && !e.target.closest?.("textarea, input") && evidence.marked();
+    if (!marked) return;
+    e.preventDefault();
+    navigator.clipboard.writeText(marked.words);
   });
 }

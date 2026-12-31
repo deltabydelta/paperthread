@@ -16,9 +16,12 @@ pub mod pdf;
 pub mod project;
 pub mod reading;
 pub mod references;
+pub mod remarks;
+pub mod replace;
 pub mod store;
 pub mod talk;
 pub mod text;
+pub mod title;
 
 pub use error::{Error, Result, refuse};
 pub use library::Library;

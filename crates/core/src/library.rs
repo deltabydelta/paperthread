@@ -87,10 +87,7 @@ impl Library {
         store::make_folder(&shelf)?;
         let _lock = store::lock(&shelf)?;
         let sha256 = store::sha256(bytes);
-        let known = self.readings()?.into_iter().find(|r| {
-            r.info.pdf.as_ref().is_some_and(|p| p.sha256 == sha256)
-                || r.info.original.as_ref().is_some_and(|o| o.sha256 == sha256)
-        });
+        let known = self.readings()?.into_iter().find(|r| r.info.has_file(&sha256));
         if let Some(mut reading) = known {
             if let Some(title) = title.filter(|t| *t != reading.info.title) {
                 reading.info.title = title.to_owned();
@@ -113,6 +110,11 @@ impl Library {
         Reading::load(&dir)
     }
 
+    /// Gives a paper, a project or a topic another name.
+    pub fn rename(&self, reading: &Reading, title: &str) -> Result<Reading> {
+        reading.rename(title)
+    }
+
     /// Opens a topic without a paper, or returns the one with this title.
     pub fn open_topic(&self, title: &str) -> Result<Reading> {
         let title = title.trim();
@@ -131,7 +133,8 @@ impl Library {
     }
 }
 
-fn fill(
+/// Makes the folder of a paper: its PDF, the file that it was made from, its words and what is known about it.
+pub(crate) fn fill(
     dir: &Path,
     kind: Kind,
     bytes: &[u8],

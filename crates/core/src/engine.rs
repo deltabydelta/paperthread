@@ -42,6 +42,10 @@ pub struct Settings {
     pub browser: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<Search>,
+    /// The keys that the reader has changed, for example {"link": "mod+k"}. "mod" is Command on a Mac and Ctrl elsewhere, and
+    /// nothing between the quotes means no key. What can have one stands in `web/shortcuts.js`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shortcuts: BTreeMap<String, String>,
 }
 
 /// The site where the built in browser looks up words.

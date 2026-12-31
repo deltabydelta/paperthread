@@ -7,6 +7,7 @@
 <link rel="icon" href="/web/icon.svg">
 <link rel="stylesheet" href="/web/vendor/pdfjs/pdf_viewer.css">
 <link rel="stylesheet" href="/web/style.css">
+<link rel="stylesheet" href="/web/reading.css">
 <script type="module" src="/web/reading.js"></script>
 </head>
 <body class="reading">
@@ -18,7 +19,9 @@
       <button type="button" value="notes" title="The notes alone">Notes</button>
       <button type="button" value="conversation" title="The conversation alone">Conversation</button>
       <button type="button" value="both" title="The notes above the conversation">Both</button>
+      <button type="button" value="comments" title="Your comments and links on the pages">Comments</button>
     </span>
+    <button type="button" class="gear" id="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
   </nav>
   <section class="notes" id="notes" aria-label="Notes" tabindex="-1">
     <header class="notes-head">
@@ -31,7 +34,7 @@
     <div id="sections"></div>
     <div class="empty" id="empty" hidden></div>
     <section id="kept" hidden></section>
-    <p class="keys" id="keys" hidden>Press <kbd>J</kbd> or <kbd>K</kbd> to step through the links, <kbd>Esc</kbd> to let go.</p>
+    <p class="keys" id="keys" hidden></p>
   </section>
 
   <div class="divider level" id="height" role="separator" aria-orientation="horizontal" aria-label="Height of the conversation" title="Pull this line up or down" tabindex="0"></div>
@@ -52,6 +55,7 @@
       <p class="hint" id="hint" role="status"></p>
     </div>
   </form>
+  <section class="comments" id="comments" aria-label="Your comments" tabindex="-1" hidden></section>
   </div>
 
   <div class="divider" id="divider" role="separator" aria-orientation="vertical" aria-label="Width of the notes" title="Pull this line to the left or right" tabindex="0"></div>
@@ -59,21 +63,33 @@
   <section class="paper" id="paper" aria-label="The paper" hidden>
     <div class="bar">
       <span class="tabs" id="tabs" role="group" aria-label="Open papers"></span>
-      <span class="zoom">
+      <span class="tools steps">
+        <button type="button" id="back" title="The papers as they were before you followed a link" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5L3.500 9.500 8 14M4 9.500h8a4.500 4.500 0 0 1 4.500 4.500v1.500"/></svg><span></span></button>
+        <span class="together"><button type="button" id="undo" aria-label="Undo" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4L3.500 7.500 7 11M4 7.500h8a4.250 4.250 0 0 1 0 8.500H8"/></svg></button><button type="button" id="redo" aria-label="Redo" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4l3.500 3.500L13 11M16 7.500H8a4.250 4.250 0 0 0 0 8.500h4"/></svg></button></span>
+      </span>
+      <span class="tools">
         <span id="where"></span>
+        <span class="together"><button type="button" id="smaller" aria-label="Smaller">&minus;</button><button type="button" id="fit">Fit width</button><button type="button" id="larger" aria-label="Larger">+</button></span>
+        <button type="button" id="pen" aria-pressed="false" title="Write on the page. A line from one paper to another links two sentences" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l1-4L14 3l3 3-9 9zM12 5l3 3"/></svg>Pen</button>
+        <button type="button" id="highlights" aria-pressed="true" title="The yellow marks of the notes. Your own marks always stay"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 12.500l5.500-9 4 2.500L11 15H7zM3 17.500h14"/></svg>Highlights</button>
+        <span class="together arrange" id="arrange" role="group" aria-label="How the papers stand" hidden></span>
         <button type="button" id="references" aria-expanded="false" aria-controls="list" hidden></button>
-        <button type="button" id="smaller" aria-label="Smaller">&minus;</button>
-        <button type="button" id="fit">Fit width</button>
-        <button type="button" id="larger" aria-label="Larger">+</button>
+        <button type="button" id="papers" aria-expanded="false" aria-controls="shelf" hidden></button>
+        <button type="button" id="alone" aria-pressed="false" title="All the room for the papers">Hide notes</button>
       </span>
     </div>
     <div class="frame">
-      <div id="scroller" tabindex="0"><div id="viewer" class="pdfViewer"></div></div>
-      <aside class="list" id="list" aria-label="References" tabindex="-1" hidden></aside>
+      <div class="stage">
+        <div class="panes" id="panes"></div>
+        <aside class="list" id="list" aria-label="References" tabindex="-1" hidden></aside>
+        <div class="notice" id="notice" hidden><div id="says" role="status"></div><button type="button" id="heard" aria-label="Close">×</button></div>
+      </div>
+      <aside class="papers" id="shelf" aria-label="Papers" hidden></aside>
     </div>
   </section>
   <section class="sources" id="sources" aria-label="Books and papers for this topic" tabindex="0" hidden></section>
 </main>
+<svg class="between" aria-hidden="true"><g id="bridges"/><g id="hand"/></svg>
 <svg class="thread" id="thread" aria-hidden="true"><path id="thread-line"/><circle id="thread-start" r="4"/><circle id="thread-end" r="4"/></svg>
 </body>
 </html>

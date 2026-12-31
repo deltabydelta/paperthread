@@ -1,4 +1,5 @@
 //! Notes as they are saved, and as a helper hands them in.
+use crate::replace::Spot;
 use crate::text::Rect;
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +49,9 @@ pub enum Link {
         /// Another paper of the library, such as papers/smith-2020. None: the paper that is being read.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         paper: Option<String>,
+        /// The checksum of the PDF that had it, when another one took its place that does not have it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lost: Option<String>,
     },
     /// A figure, table or equation in the PDF.
     Box {
@@ -56,6 +60,8 @@ pub enum Link {
         rects: Vec<Rect>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         paper: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lost: Option<String>,
     },
     /// A book or paper found for a topic.
     Source { id: String },
@@ -68,6 +74,26 @@ impl Link {
             Self::Quote { paper, .. } | Self::Box { paper, .. } => paper.as_deref(),
             Self::Source { .. } => None,
         }
+    }
+
+    /// Says that it points into this paper when it names none.
+    pub(crate) fn name_paper(&mut self, path: &str) {
+        if let Self::Quote { paper: paper @ None, .. } | Self::Box { paper: paper @ None, .. } = self {
+            *paper = Some(path.to_owned());
+        }
+    }
+
+    pub(crate) fn spot(&mut self) -> Option<Spot<'_>> {
+        match self {
+            Self::Quote { page, text, rects, lost, .. } => Some(Spot::Words { page, rects, text, lost }),
+            Self::Box { page, rects, lost, .. } => Some(Spot::Area { page, rects, lost }),
+            Self::Source { .. } => None,
+        }
+    }
+
+    /// It points to words or a figure that the present PDF does not have.
+    pub fn is_lost(&self) -> bool {
+        matches!(self, Self::Quote { lost: Some(_), .. } | Self::Box { lost: Some(_), .. })
     }
 }
 

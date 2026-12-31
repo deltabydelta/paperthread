@@ -2,6 +2,8 @@
 // after some seconds, as a person does. webkit.mjs builds and uses it.
 // webkit <address> <file or folder to choose> <seconds the file window stays open> <script that presses> <condition that must come true>
 // With "drop" in place of the script the file is pulled over the page and let go there.
+// The script has hands: webkit.messageHandlers.hand.postMessage({key, command}) and ({mouse: "down", "move" or "up", x, y}).
+// They reach this window only, never the system. PICTURE=file.png keeps a picture of the page at the end.
 import AppKit
 import WebKit
 
@@ -30,8 +32,32 @@ final class Pulled: NSObject, NSDraggingInfo {
                                 searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
 }
 
-final class Person: NSObject, WKUIDelegate, WKNavigationDelegate {
+final class Person: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     var asked = 0, began = false
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let wish = message.body as? [String: Any], let window = message.webView?.window else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let key = wish["key"] as? String {
+            let codes: [String: UInt16] = ["c": 8, "i": 34, "l": 37, "u": 32, "z": 6, ",": 43, "\r": 36, "\u{1b}": 53], command = wish["command"] as? Bool == true
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: command ? .command : [], timestamp: now, windowNumber: window.windowNumber,
+                                             context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: codes[key] ?? 0)!
+                if command && type == .keyDown { _ = window.performKeyEquivalent(with: event) } else { window.sendEvent(event) }
+            }
+        }
+        if let mouse = wish["mouse"] as? String, let x = wish["x"] as? Double, let y = wish["y"] as? Double {
+            // to the view itself: a window that is not in front takes the first press for the wish to come forward
+            let event = { type in NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: view.frame.height - y), modifierFlags: [], timestamp: now, windowNumber: window.windowNumber,
+                                                     context: nil, eventNumber: 0, clickCount: 1, pressure: mouse == "up" ? 0 : 1)! }
+            switch mouse {
+            case "down": view.mouseDown(with: event(.leftMouseDown))
+            case "up": view.mouseUp(with: event(.leftMouseUp))
+            case "right": view.rightMouseDown(with: event(.rightMouseDown)); view.rightMouseUp(with: event(.rightMouseUp))
+            default: view.mouseDragged(with: event(.leftMouseDragged))
+            }
+        }
+    }
 
     func webView(_ view: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
                  completionHandler choose: @escaping ([URL]?) -> Void) {
@@ -64,9 +90,19 @@ final class Person: NSObject, WKUIDelegate, WKNavigationDelegate {
 
     func look(_ view: WKWebView, until last: Date) {
         view.evaluateJavaScript("!!(\(condition))") { answer, _ in
-            if answer as? Bool == true { end(nil) }
-            if Date() > last { end(self.asked == 0 ? "no file window opened" : "the chosen file did not arrive") }
+            if answer as? Bool == true { return self.leave(view, nil) }
+            if Date() > last { return self.leave(view, file.path == "/" ? "it did not happen" : self.asked == 0 ? "no file window opened" : "the chosen file did not arrive") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.look(view, until: last) }
+        }
+    }
+}
+
+extension Person {
+    func leave(_ view: WKWebView, _ problem: String?) {
+        guard let place = ProcessInfo.processInfo.environment["PICTURE"] else { end(problem) }
+        view.takeSnapshot(with: nil) { picture, _ in
+            if let data = picture?.tiffRepresentation, let bits = NSBitmapImageRep(data: data) { try? bits.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: place)) }
+            end(problem)
         }
     }
 }
@@ -79,13 +115,15 @@ func end(_ problem: String?) -> Never {
 NSApplication.shared.setActivationPolicy(.accessory)
 let settings = WKWebViewConfiguration()
 settings.websiteDataStore = .nonPersistent()
-let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800), configuration: settings)
 let person = Person()
+settings.userContentController.add(person, name: "hand")
+let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800), configuration: settings)
 view.uiDelegate = person
 view.navigationDelegate = person
 // behind all other windows: WebKit stops the clock of a page that is on no screen
 let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
 window.contentView = view
 window.orderBack(nil)
+window.makeFirstResponder(view)
 view.load(URLRequest(url: URL(string: given[1])!))
 NSApplication.shared.run()

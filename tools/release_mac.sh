@@ -21,6 +21,8 @@ if [ -f "${1:-}" ]; then
   echo "The packed program can read a PDF and a Word file. The trial is in $trial"
   shift
 fi
+PAPERTHREAD="$PWD/$app/Contents/MacOS/paperthread" node tools/extension.mjs
+codesign --verify --deep --strict "$app"        # a browser that has loaded the extension from the app must leave it as it is
 tools/pack_dmg.sh "$app" target/Paperthread.dmg
 if [ "${1:-}" = --install ]; then
   # Only one copy may stay: macOS opens any other one it finds, and then one reads in an old version.

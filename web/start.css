@@ -1,0 +1,83 @@
+/* The start page: the lists, an idea, and the map. What other pages have too stands in style.css. */
+
+/* ---- the start page ---- */
+.home-desk { display: grid; grid-template-columns: minmax(330px, 400px) 1fr; height: 100%; }
+.shelf { overflow-y: auto; background: var(--sheet); padding: 28px 28px 0 34px; border-right: 1px solid var(--rule); display: flex; flex-direction: column; }
+.shelf h1 { font-size: 26px; line-height: 1.2; font-weight: 600; margin: 0 0 16px; text-wrap: balance; overflow-wrap: anywhere; }
+.shelf .home + h1 { margin-top: 10px; }
+.top { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.shelf h2 { font-size: 18px; font-weight: 600; margin: 28px 0 8px; }
+.open { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+.ways { display: contents; }
+.shelf :is(input, select) { font: inherit; font-size: 16px; color: inherit; background: #fff; border: 1px solid var(--quiet); border-radius: 6px; padding: 6px 10px; min-width: 0; }
+.shelf input::placeholder { color: var(--quiet); opacity: 1; }
+#topic-form { margin-top: 16px; }
+#topic-form p { display: flex; gap: 8px; margin: 6px 0 0; }
+#topic-form input { flex: 1; }
+#filter { width: 100%; margin-top: 18px; }
+#lists details { margin-top: 26px; }
+#lists summary { font-weight: 600; color: var(--quiet); cursor: pointer; padding: 6px 0; }
+#one a:not(.button, .home) { color: var(--thread); text-underline-offset: 3px; }
+#one .rows a { color: var(--ink); }
+.words { font-size: 20px; line-height: 1.45; margin: 0 0 8px; }
+.checks li { border-left: 4px solid var(--evidence-on); padding: 2px 0 2px 12px; margin: 10px 0; }
+.checks .verdict { margin: 0; display: flex; }
+.ties li { margin: 0 0 14px; }
+.ties a { font-weight: 600; }
+.ties p { margin: 0; }
+.ties button.plain { padding: 0; font-size: 15px; }
+.new-link { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; }
+.new-link select { grid-column: 1 / -1; }
+.questions { padding-left: 20px; margin: 0; }
+.shelf .before { border-left: 3px dotted var(--absent); padding-left: 12px; margin-bottom: 14px; }
+.shelf .before p { margin: 0; }
+.last { margin: 34px 0 0; }
+.last button.plain { padding: 0; }
+.shelf #problem { margin-top: 14px; }
+.engine { margin-top: auto; padding: 34px 0 20px; display: grid; gap: 5px; }
+.engine label { font-weight: 600; font-size: 15px; }
+.service { display: grid; gap: 8px; padding: 6px 0; }
+.service label { display: grid; gap: 3px; font-weight: 400; font-size: 14px; }
+.service button { justify-self: start; }
+.engine small { color: var(--quiet); font-size: 14px; line-height: 1.4; }
+
+/* ---- the map ---- */
+.map { position: relative; min-width: 0; overflow: hidden; background: var(--desk); }
+#graph { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+#graph:active { cursor: grabbing; }
+.node { cursor: pointer; outline: none; }
+.node text { font: 600 15px var(--voice); fill: var(--ink); paint-order: stroke; stroke: var(--desk); stroke-width: 5px; stroke-linejoin: round; }
+.node:is(.paper, .project, .topic) text { font: 400 14.5px var(--print); fill: var(--quiet); }
+.node circle { fill: var(--thread); stroke: var(--desk); stroke-width: 3; }
+.node.unchecked circle { fill: var(--desk); stroke: var(--thread); }
+.node:is(.paper, .project) rect { fill: var(--evidence-on); stroke: var(--desk); stroke-width: 3; }
+.node.topic rect { fill: #fff; stroke: var(--quiet); stroke-width: 2; }
+.node:hover :is(circle, rect), .node:focus-visible :is(circle, rect) { stroke: var(--ink); stroke-width: 3; }
+.node.on :is(circle, rect) { stroke: var(--ink); stroke-width: 4; }
+.node.far { opacity: .28; }
+#edges line { stroke: var(--quiet); stroke-opacity: .4; stroke-width: 1.5; }
+#edges .link { stroke: var(--thread); stroke-opacity: .75; stroke-width: 3; }
+#edges .cites { stroke: var(--ink); stroke-opacity: .55; stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
+#graph:has(.node.on) #edges line:not(.on, .touch) { stroke-opacity: .14; }
+#edges .on:not(.touch) { stroke-opacity: 1; }
+#edges .touch { stroke-opacity: 0; stroke-width: 18; cursor: help; }   /* the thin line is hard to hit */
+.reason { display: none; pointer-events: none; }
+.reason.shown { display: block; }
+.reason rect { fill: var(--sheet); stroke: var(--thread); }
+.reason text { font: 400 14px var(--voice); fill: var(--ink); }
+.map-empty { position: absolute; inset: 0; display: grid; align-content: center; justify-content: center; pointer-events: none; }
+.map-empty p { max-width: 46ch; margin: 0 0 12px; padding: 0 24px; }
+.map-tools { position: absolute; right: 18px; bottom: 18px; display: flex; gap: 8px; }
+.map-tools button { font-size: 15px; padding: 5px 13px; border-color: var(--rule); }
+.legend { position: absolute; left: 22px; bottom: 18px; margin: 0; display: flex; align-items: center; gap: 7px; font-size: 15px; color: var(--quiet); }
+.key { width: 13px; height: 13px; }
+.key:not(:first-child) { margin-left: 12px; }
+.key.idea { border-radius: 50%; background: var(--thread); }
+.key.paper { border-radius: 3px; background: var(--evidence-on); }
+.key.project { border-radius: 3px; background: var(--evidence-on); box-shadow: 2px -2px 0 0 var(--desk), 4px -4px 0 0 var(--evidence-on); margin-right: 4px; }
+.key.cites { width: 22px; height: 0; border-top: 3px dotted var(--ink); opacity: .6; }
+.key.topic { border-radius: 3px; background: #fff; border: 2px solid var(--quiet); }
+
+@media (max-width: 820px) {
+  .home-desk { grid-template: minmax(0, 55%) minmax(0, 1fr) / 1fr; }
+}

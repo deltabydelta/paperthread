@@ -1,10 +1,11 @@
 //! A paper, project or topic: its page, its PDF, everything the page shows, and what the reader does there.
-use super::{In, Named, Site, action, asset, run};
+use super::library::{File, MOST_FILE};
+use super::{In, Named, Site, action, asset, expect, run};
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use paperthread_core::Result;
@@ -21,6 +22,7 @@ pub fn routes() -> Router<Arc<Site>> {
         .route("/read/{shelf}/{name}", get(page))
         .route("/read/{shelf}/{name}/paper.pdf", get(paper))
         .route("/api/{shelf}/{name}", get(state))
+        .route("/api/{shelf}/{name}/replace", post(replace).layer(DefaultBodyLimit::max(MOST_FILE)))
         .route("/api/{shelf}/{name}/{action}", post(change))
 }
 
@@ -68,7 +70,7 @@ fn state_of(site: &Site, reading: &Reading) -> Result<Value> {
     talk["trouble"] = json!(site.helpers.trouble(&path));
     Ok(json!({
         "reading": {"path": path, "shelf": reading.info.shelf, "title": reading.info.title,
-                    "pages": reading.info.pdf.as_ref().map(|p| p.pages),
+                    "pages": reading.info.pdf.as_ref().map(|p| p.pages), "version": reading.info.version(),
                     "made_from": reading.info.original.as_ref().and(reading.info.pdf.as_ref()).map(|p| &p.file)},
         "notes": reading.notes()?,
         "sources": reading.sources()?,
@@ -77,7 +79,27 @@ fn state_of(site: &Site, reading: &Reading) -> Result<Value> {
         "talk": talk,
         "engine": {"name": engine.name, "starts": engine.starts_itself()},
         "cited": {"stamp": reading.cited_stamp(), "progress": site.errands.progress(&path)},
+        "remarks": site.library.remarks_stamp()?,
     }))
+}
+
+/// Another PDF for the same paper. The answer says how many places on its pages were found in it, and how many were not.
+async fn replace(
+    State(site): In,
+    Path(named): Path<Named>,
+    Query(file): Query<File>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Response {
+    run(site, move |site| {
+        expect(&headers, "application/octet-stream", "This is not a file")?;
+        Ok(exchanged(site.library.replace_pdf(&named.find(site)?, &bytes, &file.name)?))
+    })
+    .await
+}
+
+fn exchanged((moved, lost): (usize, usize)) -> Value {
+    json!({"moved": moved, "lost": lost})
 }
 
 /// What the reader can do. The name of the action stands in the address, its fields in the body.
@@ -88,10 +110,19 @@ enum Act {
         text: String,
         #[serde(default)]
         about: Option<Passage>,
+        /// The paper on the screen.
+        #[serde(default)]
+        shown: Option<String>,
     },
     /// The reader is there: a helper starts if none is.
     Begin,
     Done,
+    /// Another name for the paper, the project or the topic. Its address stays.
+    Rename {
+        title: String,
+    },
+    /// Puts the PDF back that the paper had before.
+    TakeBack,
     /// Puts a proposed idea on the map, in the reader's words and with the links that they chose.
     Keep {
         id: String,
@@ -113,12 +144,15 @@ async fn change(State(site): In, Path((shelf, name, act)): Path<(String, String,
             talk.reopen()?;
         }
         match act {
-            Act::Say { text, about } => {
-                talk.ask(&text, about.map(|a| Passage { paper: a.paper.filter(|p| *p != reading.path()), ..a }))?;
+            Act::Say { text, about, shown } => {
+                let other = |paper: Option<String>| paper.filter(|p| *p != reading.path());
+                talk.ask(&text, about.map(|a| Passage { paper: other(a.paper), ..a }), other(shown))?;
                 let _ = site.helpers.begin(&reading); // the state says what went wrong
             }
             Act::Begin => drop(site.helpers.begin(&reading)),
             Act::Done => talk.finish()?,
+            Act::Rename { title } => return state_of(site, &site.library.rename(&reading, &title)?),
+            Act::TakeBack => return Ok(exchanged(site.library.take_back_pdf(&reading)?)),
             Act::Keep { id, words, links } => drop(ideas.keep(&reading, &id, &words, &links)?),
             Act::Leave { id } => ideas.leave_out(&reading, &id)?,
         }

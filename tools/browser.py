@@ -40,6 +40,11 @@ TUBES = pdf([(50, 700, "Flow in tubes. We measured the flow in many long and nar
 PAGE = b"""<!DOCTYPE html><html><head><title>Journal of Flow</title><meta name="citation_title" content="Flow in tubes">
 <meta name="citation_pdf_url" content="/files/tubes.pdf"></head><body>An abstract.
 <a id="own" href="/files/attached.pdf">Download</a></body></html>"""
+OTHER = pdf([(50, 700, "Pressure in trees. We measured the pressure in trees that branch many times.")])
+# a site whose PDF button leads to a page of its own that shows the PDF in a frame, with an address that does not end in .pdf
+READER = b"""<!DOCTYPE html><html><head><title>Pressure in trees</title><meta name="citation_title" content="Pressure in trees">
+<meta name="citation_pdf_url" content="/reader/trees"></head><body>An abstract.</body></html>"""
+FRAME = b"""<!DOCTYPE html><html><head><title>Reader</title></head><body><iframe src="/direct/trees" width="600" height="500"></iframe></body></html>"""
 
 
 class Publisher(http.server.BaseHTTPRequestHandler):
@@ -50,6 +55,14 @@ class Publisher(http.server.BaseHTTPRequestHandler):
         elif self.path == "/files/supplement.docx":
             self.answer(WORD, "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         {"Content-Disposition": 'attachment; filename="supplement.docx"'})
+        elif self.path == "/other":
+            self.answer(READER, "text/html", {})
+        elif self.path == "/reader/trees":
+            self.answer(FRAME, "text/html", {})
+        elif self.path == "/direct/trees":
+            self.answer(OTHER, "application/pdf", {})
+        elif self.path == "/closed.pdf":                    # shows the PDF, and lets no page or program take it from there
+            self.answer(TUBES, "application/pdf", {"Content-Security-Policy": "sandbox; default-src 'none'"})
         elif self.path.startswith("/files/") and member:
             attached = {"Content-Disposition": 'attachment; filename="x.pdf"'} if "attached" in self.path else {}
             self.answer(TUBES, "application/pdf", attached)
@@ -113,6 +126,7 @@ def main():
             entry = window.ask(f"{api}/references")["entries"][0]["text"]
             window.ask(f"{api}/references/visit", {"text": entry})
             window.ask("/api/browser/go", {"to": page})
+            window.until("no part of the bar lies below the title of the window or behind the site", lambda s: s.get("bar") == 92, seconds=10)
             seen = window.until("the PDF of the page is seen", lambda s: s["pdf"] and not s["loading"])
             print("     ", seen)
             window.ask("/api/browser/import", {})
@@ -125,6 +139,21 @@ def main():
             print("  ok  the entry leads to it, and it lies beside the paper")
             if len(sys.argv) > 1:
                 return
+            base = page.replace("/paper", "")
+            first = seen["imported"]
+            window.ask("/api/browser/go", {"to": f"{base}/other"})
+            seen = window.until("the next page can be imported too, without closing the window", lambda s: s["url"].endswith("/other") and s["pdf"] and not s["loading"] and not s["imported"])
+            window.ask("/api/browser/import", {})
+            seen = window.until("a PDF inside a page of the site is imported", lambda s: s["imported"] or s["problem"], seconds=40)
+            view = window.ask(f"{api}/references")
+            assert seen["imported"] not in (None, first) and seen["imported"] in [p["path"] for p in view["beside"]], (seen, view["beside"])
+            assert view["entries"][0]["paper"]["path"] == first, "the entry still leads to its own paper"
+            print("  ok  it lies beside the paper, and the entry keeps its own")
+            window.ask("/api/browser/go", {"to": f"{base}/closed.pdf"})
+            seen = window.until("a PDF that the site keeps for itself is named as such", lambda s: s["url"].endswith("/closed.pdf") and s["problem"])
+            print("     ", seen)
+            window.ask("/api/browser/go", {"to": f"{base}/other"})
+            window.until("after that the next page can be imported", lambda s: s["url"].endswith("/other") and s["pdf"] and not s["importing"] and not s["problem"] and not s["loading"])
             place = {"page": 1, "rects": [[0.1, 0.1, 0.2, 0.2]], "words": "PARSE"}
             window.ask(f"{api}/references/visit", {"words": "PARSE", "place": place})
             window.ask("/api/browser/go", {"to": page.replace("/paper", "/files/attached.pdf")})

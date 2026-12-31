@@ -97,7 +97,8 @@ fn object(fields: &Value, needed: &[&str]) -> Value {
     json!({"type": "object", "properties": fields, "required": needed, "additionalProperties": false})
 }
 
-fn note(shelf: Shelf) -> Value {
+/// The statements of a note, with what they rest on.
+fn points(shelf: Shelf) -> Value {
     let with_paper = |mut fields: Value| {
         if shelf.rests_on_pdfs() {
             fields["paper"] = paper(shelf);
@@ -114,14 +115,29 @@ fn note(shelf: Shelf) -> Value {
         "sources": list_of(&text()),
         "outside": {"type": "boolean"},
     });
+    list_of(&object(&point, &["text"]))
+}
+
+fn note(shelf: Shelf) -> Value {
     let note = json!({
         "kind": {"type": "string", "enum": ["said", "missed", "question", "summary"]},
         "heading": text(),
         "verdict": {"type": "string", "enum": ["correct", "partly", "wrong", "not_in_paper", "unsure"]},
-        "points": list_of(&object(&point, &["text"])),
+        "points": points(shelf),
         "searched": list_of(&text()),
     });
     object(&note, &["kind", "heading"])
+}
+
+fn answer(shelf: Shelf) -> Value {
+    let answer = json!({
+        "comment": {"type": "string", "description": "The name of the comment, such as c2"},
+        "paper": {"type": "string", "description": "The paper that it stands in, such as papers/smith-2020"},
+        "verdict": {"type": "string", "enum": ["correct", "partly", "wrong", "not_in_paper"]},
+        "points": points(shelf),
+        "searched": list_of(&text()),
+    });
+    object(&answer, &needed_in(shelf, vec!["comment", "verdict", "points"]))
 }
 
 fn idea() -> Value {
@@ -224,6 +240,13 @@ fn for_pdfs(shelf: Shelf) -> Vec<Tool> {
                 let bounds = serde_json::from_value(g.part("box")).ok();
                 g.at(d, |d| d.picture(g.number("page").unwrap_or(0), bounds)).map(Output::Picture)
             },
+        ),
+        tool(
+            "answer",
+            "Answer comments of the reader. Each answer stands on the page, below their words.",
+            &json!({"answers": list_of(&answer(shelf))}),
+            &["answers"],
+            |d, g| d.answer(g.part("answers")).map(said),
         ),
         tool(
             "references",

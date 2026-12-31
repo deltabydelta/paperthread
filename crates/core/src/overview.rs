@@ -68,7 +68,7 @@ impl Library {
         let (mut readings, mut notes, mut beside) = (Vec::<ReadingCard>::new(), HashMap::new(), Vec::new());
         for reading in self.readings()? {
             let own = reading.notes()?;
-            let untouched = own.is_empty() && reading.talk().messages()?.is_empty();
+            let untouched = own.is_empty() && reading.talk().messages()?.is_empty() && !reading.has_remarks()?;
             let waiting = ideas.proposals(&reading)?.iter().filter(|p| p.answer == Answer::Open).count();
             readings.push(ReadingCard {
                 path: reading.path(),

@@ -1,6 +1,6 @@
 //! The commands. Most of them are for a helper that works with commands instead of tools.
 use crate::desk::{Desk, ideas};
-use crate::{Command, EngineChange, keys, local, mcp, registers, server, service, speech, window};
+use crate::{Command, EngineChange, extension, keys, local, mcp, registers, server, service, speech, window};
 use paperthread_core::engine::{Engine, PRESETS, call, preset};
 use paperthread_core::{Error, Library, Reading, Result, refuse};
 use serde_json::Value;
@@ -55,6 +55,10 @@ pub fn run(library: Library, command: Command) -> Result<()> {
         }
         Command::Engine { change } => return engine(&library.root, change),
         Command::Serve => return server::serve(library),
+        Command::Connect { folder } => {
+            let files = extension::connect(folder)?;
+            files.iter().map(|f| format!("CONNECTED {}", f.display())).collect::<Vec<_>>().join("\n")
+        }
         Command::Tools { reading, patience } => return mcp::serve(&library, &reading, Duration::from_secs(patience)),
         Command::Talk { reading, url, model } => return service::talk(&desk(&reading)?, &url, &model),
         Command::Hear { file, language } => speech::hear(&file, &language)?,
@@ -72,6 +76,7 @@ pub fn run(library: Library, command: Command) -> Result<()> {
         Command::Wait { reading, seconds } => desk(&reading)?.wait(seconds.map(Duration::from_secs))?,
         Command::Reply { reading } => desk(&reading)?.reply(&input()?)?,
         Command::Add { reading, reader_asked } => desk(&reading)?.add(json()?, reader_asked)?,
+        Command::Answer { reading } => desk(&reading)?.answer(json()?)?,
         Command::Replace { reading, note } => desk(&reading)?.replace(&note, &json()?)?,
         Command::Remove { reading, note } => desk(&reading)?.remove(&note)?,
         Command::Notes { reading } => desk(&reading)?.notes()?,

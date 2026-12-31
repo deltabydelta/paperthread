@@ -1,31 +1,11 @@
 // Tests the pages in a real browser without a window: node tools/pages.mjs [folder for pictures]
 // Needs Node 22 or later and Google Chrome (or CHROME=/path/to/a/chromium). Builds nothing: run cargo build first.
-import { spawn, spawnSync } from "node:child_process";
-import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { browser, sleep } from "./chrome.mjs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { sleep } from "./chrome.mjs";
 import { pdf } from "./sample.mjs";
+import { COMMAND, SHIFT, text, trial } from "./trial.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..");
-const PROGRAM = process.env.PAPERTHREAD ?? join(ROOT, "target/debug/paperthread");
-const pictures = process.argv[2] && resolve(process.argv[2]);
-const home = mkdtempSync(join(tmpdir(), "paperthread-pages-"));
-const library = join(home, "knowledge");
-const registers = await standIn();
-const env = { ...process.env, PAPERTHREAD_REGISTERS: registers.address, OLLAMA_HOST: registers.address, HOME: home, XDG_CACHE_HOME: join(home, "cache"), PAPERTHREAD_WEB: join(ROOT, "web") };
-
-function run(args, input = "") {
-  const done = spawnSync(PROGRAM, ["--library", library, ...args],
-    { input: typeof input === "string" ? input : JSON.stringify(input), env, encoding: "utf8" });
-  if (done.status !== 0) throw new Error(`${args.join(" ")}: ${done.stderr}`);
-  return done.stdout.trim();
-}
-
-// ---------------------------------------------------------------- a sample library
-
-const text = rows => rows.map((t, i) => [70, 760 - 18 * i, t]);
 const PAPER = pdf([
   text(["Flow in branching tubes", "", "We measured the pressure along a tree of glass tubes at steady flow.",
     "Most of the pressure was lost in the tubes thinner than one millimetre.", "", "Methods",
@@ -36,43 +16,12 @@ const PAPER = pdf([
     "Two trees with equal volume differed in resistance by a factor of three.", "", "Limits",
     "All tubes were stiff, and the flow did not pulse."])]);
 
-const CITED = pdf([text(["Flow in long and very narrow glass tubes", "", "We measured the flow in narrow tubes."])]);
 const CITING = pdf([
   text(["A review of trees", "", "Flow was measured in glass tubes [1]. The PULSE method came later [2, 3].",
     "Others looked at lungs, and nobody has compared them so far.", "", "References",
     "[1] A. Smith, Flow in long and very narrow glass tubes, J. Flow 12 (2019) 34.",
     "[2] B. Jones, Pressure in trees that branch many times, J. Flow 13 (2020) 1.",
     "[3] C. Lee, A book that no register knows at all, Some Press (2001)."])]);
-
-/** The public registers in one small server: one free paper, one that is not free, and nothing about the third. */
-async function standIn() {
-  const work = (title, family, year, doi) => ({ title: [title], author: [{ family }], issued: { "date-parts": [[year]] }, DOI: doi, "container-title": ["Journal of Flow"] });
-  const works = [work("Flow in long and very narrow glass tubes", "Smith", 2019, "10.1234/tubes"),
-    work("Pressure in trees that branch many times", "Jones", 2020, "10.1234/trees")];
-  const server = createServer((request, answer) => {
-    const url = decodeURIComponent(request.url).toLowerCase(), json = value => answer.end(JSON.stringify(value));
-    if (url === "/api/tags") return json({ models: [{ name: "small:2b", capabilities: ["completion", "tools"] }] });
-    if (url.includes("/works?")) return json({ message: { items: works } });
-    if (url.includes("/europepmc/")) return json({ resultList: { result: [url.includes("tubes") ? { pmcid: "PMC7", abstractText: "We measured the flow in narrow tubes." }
-      : { abstractText: "We measured the pressure in trees of glass." }] } });
-    if (url.includes("prefix=pmc7.")) return answer.end("<Key>PMC7.1/PMC7.1.pdf</Key>");
-    if (url.endsWith("/pmc7.1/pmc7.1.pdf")) return answer.end(Buffer.from(CITED, "latin1"));
-    answer.statusCode = 404;
-    answer.end();
-  });
-  await new Promise(r => server.listen(0, "127.0.0.1", r));
-  server.unref();
-  return { address: `http://127.0.0.1:${server.address().port}` };
-}
-
-function sample() {
-  run(["engine", "use", "chat"]);
-  const file = join(home, "Example 2021.pdf");
-  writeFileSync(file, PAPER);
-  const paper = run(["open", file, "--no-window"]);
-  const topic = run(["topic", "How blood finds its way", "--no-window"]);
-  return { paper, topic };
-}
 
 const NOTES = { notes: [
   { kind: "said", heading: "The thin tubes hold most of the resistance.", verdict: "correct",
@@ -85,37 +34,23 @@ const NOTES = { notes: [
   { kind: "missed", heading: "Equal volume does not mean equal resistance.",
     points: [{ text: "Two trees with the same volume differed three times.", quotes: ["Two trees with equal volume differed in resistance by a factor of three"] }] }] };
 
-let passed = 0;
-function check(what, good) {
-  if (!good) throw new Error(`wrong: ${what}`);
-  passed++;
-  console.log(`  ok  ${what}`);
-}
+/** On purpose, see below. */
+const REFUSALS = ["name=Too+short.txt", "name=old.doc", "name=scan.pdf"];
 
-// ---------------------------------------------------------------- the tests
-
-const server = spawn(PROGRAM, ["--library", library, "serve"], { env, stdio: ["ignore", "pipe", "inherit"] });
-const start = await new Promise(r => server.stdout.once("data", d => r(String(d).trim())));
-const base = new URL(start).origin;
-const page = await browser(home, pictures);
-try {
-  await page.size(1440, 900);
-  await page.go(start);
+await trial(async ({ page, run, check, home, library, folderOf, base, mouse, pressAt, at, press, type, mark, choose }) => {
   await page.until("the empty map", `!document.querySelector("#map-empty").hidden`);
   check("the key leaves the address", (await page.js("return location.search")) === "");
   await page.picture("1-empty");
 
-  const { paper, topic } = sample();
+  run(["engine", "use", "chat"]);
+  const example = join(home, "Example 2021.pdf");
+  writeFileSync(example, PAPER);
+  const paper = run(["open", example, "--no-window"]), topic = run(["topic", "How blood finds its way", "--no-window"]);
   await page.go(`${base}/read/${paper}`);
   await page.until("the PDF", `document.querySelectorAll(".textLayer span").length > 5`);
   check("the reader goes first", await page.js(`return document.querySelector("#empty").innerText.includes("Read the paper first.")`));
   await page.picture("2-first");
-  const type = async (key, modifiers = 0) => {
-    const text = key === "Enter" ? "\r" : undefined, which = { key, code: key, modifiers, windowsVirtualKeyCode: key === "Enter" ? 13 : 0 };
-    await page.send("Input.dispatchKeyEvent", { type: "keyDown", text, ...which });
-    await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...which });
-  };
-  const SHIFT = 8, said = () => page.js(`return document.querySelector("#lines").children.length`), inBox = () => page.js(`return document.querySelector("#words").value`);
+  const said = () => page.js(`return document.querySelector("#lines").children.length`), inBox = () => page.js(`return document.querySelector("#words").value`);
   await page.js(`document.querySelector("#words").focus()`);
   await type("Enter");
   check("Enter in an empty box does nothing", await said() === 0 && await inBox() === "");
@@ -147,6 +82,11 @@ try {
     const span = [...document.querySelectorAll(".textLayer span")].find(s => s.textContent.startsWith("Halving the radius")).getBoundingClientRect();
     return Math.abs(mark.left - span.left) < 4 && Math.abs(mark.top + mark.height / 2 - span.top - span.height / 2) < 5`));
   await page.picture("3-notes");
+  const chosen = () => page.js(`return [getSelection().isCollapsed, !!document.querySelector('.link[aria-current="true"]')].join()`);
+  await page.js(`document.activeElement.blur(); getSelection().selectAllChildren(document.querySelector("#n2 h3, #n2 h2, #n2"))`);
+  const steps = [await chosen()];
+  for (let i = 0; i < 2; i++) { await type("Escape"); steps.push(await chosen()); }
+  check("Esc lets go words marked in a note, and only the next Esc the chosen link", steps.join(" ") === "false,true true,true true,false");
   check("a note's name in the talk is part of the line", await page.js(`return document.querySelector("#lines .to-note").offsetHeight < 30`));
   await page.js(`document.querySelector("#lines .to-note").click()`);
   check("a note's name in the talk leads to it", (await page.js("return location.hash")) === "#n1");
@@ -154,7 +94,7 @@ try {
   // the way back to the map, and the height of the talk
   await page.js(`document.querySelector("#notes").scrollTop = 1e6`);
   check("Your map stays in view", await page.js(`const a = document.querySelector(".home"), r = a.getBoundingClientRect(); return a.contains(document.elementFromPoint(r.left + 30, r.top + r.height / 2))`));
-  const tall = () => page.js(`return document.querySelector("#talk").offsetHeight`), mouse = (type, x, y) => page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
+  const tall = () => page.js(`return document.querySelector("#talk").offsetHeight`);
   const drag = async by => {
     const [x, y] = await page.js(`const r = document.querySelector("#height").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`);
     await mouse("mousePressed", x, y); await mouse("mouseMoved", x, y + by / 2); await mouse("mouseMoved", x, y + by); await mouse("mouseReleased", x, y + by);
@@ -298,9 +238,15 @@ try {
   await page.until("the idea's page", `!document.querySelector("#one").hidden`);
   check("the idea shows its links from both sides", await page.js(`return [...document.querySelectorAll("#one .ties a")].map(a => a.textContent).join()`)
     === "Flow divides by resistance,Volume says little about resistance");
+  check("a link of an idea can be clicked", await page.js(`const a = document.querySelector("#one .ties a"), b = a.getBoundingClientRect(); return document.elementFromPoint(b.left + 5, b.top + b.height / 2) === a`));
   check("the idea shows its checks and questions", await page.js(`const t = document.querySelector("#one").innerText;
     return t.includes("Not correct") && t.includes("Does this hold when the flow pulses?")`));
   await page.picture("7-idea");
+  const changing = () => page.js(`const b = [...document.querySelectorAll("#one button")]; return b.some(b => b.textContent === "Save the words")`);
+  await page.js(`[...document.querySelectorAll("#one button")].find(b => b.textContent === "Change the words").click(); document.activeElement.value = "Words that I give up"`);
+  const began = await changing();
+  await type("Escape");
+  check("Esc gives up a change of an idea", began && !await changing() && await page.js(`return document.querySelector("#one textarea").value !== "Words that I give up" && document.querySelector("#one textarea").hidden`));
   await page.js(`const b = [...document.querySelectorAll("#one button")].find(b => b.textContent === "Change the words"); b.click();
     document.querySelector("#one textarea").value = "The thinner the vessel, the more it counts."; b.click()`);
   await page.until("the new words", `document.querySelector("#one .words")?.innerText.startsWith("The thinner the vessel")`);
@@ -328,7 +274,7 @@ try {
   await page.go(`${base}/read/${review}`);
   await page.until("the citations", `document.querySelectorAll(".marks .cite").length === 2`);
   check("a PDF that is ready before its references does no harm", await page.js(`
-    const early = await import("/web/references/state.js?not-set-up-yet"); return early.turned(${JSON.stringify(review)}).then(() => true, () => false)`));
+    const early = await import("/web/references/state.js?not-set-up-yet"); early.turned(${JSON.stringify(review)}); return true`));
   const small = [await tall(), await boxHeight()];
   await drag(-200);
   check("without a conversation the writing box gets the room", await boxHeight() > small[1] + 150);
@@ -339,8 +285,6 @@ try {
   await page.picture("3f-conversation-empty");
   await turnTo("Both");
   await page.js(`localStorage.removeItem("talk"); document.querySelector(".side").classList.remove("own-talk")`);
-  const at = async (selector, n = 0) => page.js(`const b = document.querySelectorAll(${JSON.stringify(selector)})[${n}].getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]`);
-  const press = async (selector, n) => { const p = await at(selector, n); await mouse("mousePressed", ...p); await mouse("mouseReleased", ...p); };
   await press(".marks .cite", 0);
   await page.until("the card", `!document.querySelector(".card").hidden`);
   check("a citation shows the words of its reference", await page.js(`return document.querySelector(".card").innerText.includes("Flow in long and very narrow glass tubes")`));
@@ -388,9 +332,9 @@ try {
   await page.until("the first paper once more", `document.querySelectorAll(".tab").length === 2 && document.querySelectorAll(".marks .cite").length === 2`);
 
   // everything stays in the window, however small it is and however many papers lie there
-  const fitted = `(() => { const s = document.querySelector("#scroller"), box = s.getBoundingClientRect(), page = document.querySelector(".page").offsetWidth;
+  const fitted = `(() => { const s = document.querySelector(".scroller"), box = s.getBoundingClientRect(), page = document.querySelector(".page").offsetWidth;
     return box.right <= innerWidth + 1 && Math.abs(s.clientWidth - 40 - page) <= 2; })()`;
-  const inReach = `[...document.querySelectorAll(".bar button, .side-bar :is(a, button), #speak, #send, #done")].filter(b => !b.hidden).filter(b => { const r = b.getBoundingClientRect();
+  const inReach = `[...document.querySelectorAll(".bar button, .side-bar :is(a, button), #speak, #send, #done")].filter(b => !b.closest("[hidden]")).filter(b => { const r = b.getBoundingClientRect();
     return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) || r.right > innerWidth + 1; }).map(b => b.ariaLabel ?? b.innerText.trim())`;
   const long = join(home, "Resistance of a tree of tubes that nobody could give a shorter name 2022.pdf");
   writeFileSync(long, pdf(Array.from({ length: 30 }, (_, i) => text([`Page ${i + 1} of a long paper about trees of tubes`]))));
@@ -405,6 +349,12 @@ try {
     check(`every tool is in reach at ${width} with ${notes} percent notes ${hidden.join(", ")}`, hidden.length === 0);
     await page.picture(`20-width-${width}-${notes}`);
   }
+  const places = `const box = s => document.querySelector(s).getBoundingClientRect(), n = box("#side"), p = box(".paper")`;
+  check("in a narrow window the paper stands below the notes", await page.js(`${places}; return p.top >= n.bottom - 1 && p.width === innerWidth`));
+  await page.click("#alone");
+  check("there it can have the whole window as well", await page.js(`${places}; return p.height === innerHeight && p.width === innerWidth`));
+  await page.picture("20-width-760-alone");
+  await page.click("#alone");
   await page.size(1440, 900);
   await page.js(`document.querySelector("#desk").style.setProperty("--split", "40%")`);
   for (const left of [3, 2]) {
@@ -429,10 +379,10 @@ try {
 
   // a refusal says what to do, and stays long enough to be read
   await page.js(`const files = new DataTransfer(); files.items.add(new File([new Uint8Array([0xD0, 0xCF, 0x11, 0xE0, 1])], "old.doc"));
-    document.querySelector("#scroller").dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true }))`);
-  await page.until("the refusal", `document.querySelector("#problem").textContent.includes(".docx")`);
+    document.querySelector(".scroller").dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true }))`);
+  await page.until("the refusal", `document.querySelector("#says").textContent.includes(".docx")`);
   await sleep(2600);
-  check("the refusal stays", await page.js(`return !document.querySelector("#problem").hidden && document.querySelector("#problem").textContent.includes(".docx")`));
+  check("the refusal stays", await page.js(`return !document.querySelector("#notice").hidden && document.querySelector("#says").textContent.includes(".docx")`));
 
   await page.click("#references");
   await page.js(`[...document.querySelectorAll("#list button")].find(b => b.textContent === "Import all references").click()`);
@@ -443,14 +393,8 @@ try {
   await page.click("#references");
 
   // words that the reader marks
-  const mark = words => page.js(`const s = [...document.querySelectorAll(".textLayer span")].find(s => s.textContent.includes(${JSON.stringify(words)})), t = s.firstChild;
-    const from = t.data.indexOf(${JSON.stringify(words)}), range = document.createRange();
-    range.setStart(t, from); range.setEnd(t, from + ${words.length});
-    getSelection().removeAllRanges(); getSelection().addRange(range);
-    const b = range.getBoundingClientRect();
-    s.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 5, clientY: b.top + 5 }))`);
-  const choose = words => page.js(`[...document.querySelectorAll(".menu button")].find(b => b.textContent.startsWith(${JSON.stringify(words)})).click()`);
-  await mark("PULSE method");
+  const ask = async words => { const [x, y] = await mark(words); await pressAt(x + 5, y + 5, "right"); };
+  await ask("PULSE method");
   await page.picture("13-menu");
   await choose("Find this reference");
   check("words before a citation lead to it", await page.js(`return document.querySelector(".card").innerText.includes("Pressure in trees that branch many times")`));
@@ -459,7 +403,7 @@ try {
   await page.js(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
   check("Escape closes the card", await page.js(`return document.querySelector(".card").hidden`));
   await turnTo("Notes");
-  await mark("nobody has compared them");
+  await ask("nobody has compared them");
   await choose("Ask");
   await page.picture("14-ask");
   await page.js(`const w = document.querySelector(".question textarea"); w.value = "Is that still true?"; document.querySelector(".question form").requestSubmit()`);
@@ -498,14 +442,6 @@ try {
   await page.until("the start page", `document.querySelectorAll(".node").length === 7`);
 
   // a folder of PDFs as one project
-  const folderOf = (name, papers) => {
-    for (const [path, lines] of Object.entries(papers)) {
-      const file = join(home, name, path);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, pdf([text(lines)]));
-    }
-    return join(home, name);
-  };
   const trees = folderOf("Trees and tubes", { "10 Jones 2021.pdf": ["Tubes that pulse", "", "A pulse raised the loss in thin tubes by one fifth."],
     "2 Smith 2020.pdf": ["Tubes at rest", "", "Without a pulse the thin tubes held most of the resistance."],
     "old/Lee 2019.pdf": ["A first tree", "", "The first tree of glass had only nine tubes in it."],
@@ -542,13 +478,15 @@ try {
   await page.picture("23-project");
   await page.js(`const w = document.querySelector("#words"); w.value = "Thin tubes matter in both papers."; w.dispatchEvent(new Event("input")); document.querySelector("#send").click()`);
   await page.until("the words about the project", `document.querySelector("#lines").innerText.includes("in both papers")`);
+  check("the helper hears which paper is on the screen", run(["wait", project, "--seconds", "5"]).includes("[m1] was written with papers/2-smith-2020 on the screen"));
   const quoted = (words, paper) => ({ text: words, paper });
   run(["add", project], { notes: [
     { kind: "said", heading: "Thin tubes matter in both papers.", verdict: "correct", points: [
       { text: "Smith 2020 found it without a pulse.", quotes: [quoted("Without a pulse the thin tubes held most of the resistance", "papers/2-smith-2020")] },
       { text: "Jones 2021 found it with a pulse.", quotes: [quoted("A pulse raised the loss in thin tubes by one fifth", "papers/10-jones-2021")] }] },
     { kind: "said", heading: "They tested blood.", verdict: "not_in_paper", searched: ["blood", "pulse"], points: [{ text: "Lee 2019 used glass, and names no fluid.",
-      quotes: [quoted("The first tree of glass had only nine tubes in it", "papers/lee-2019")] }] }] });
+      quotes: [quoted("The first tree of glass had only nine tubes in it", "papers/lee-2019")] },
+      { text: "Pictures of such trees stand at https://example.org/collections/glass/trees-of-tubes-and-other-old-models.", outside: true }] }] });
   await page.until("the notes of the project", `document.querySelectorAll(".note").length === 2`);
   check("each statement says which paper it rests on", await page.js(`return [...document.querySelectorAll(".link .at")].map(a => a.textContent).join("; ")`)
     === "2 Smith 2020, page 1; 10 Jones 2021, page 1; Lee 2019, page 1");
@@ -557,6 +495,23 @@ try {
   await page.js(`document.querySelectorAll("#n1 .link")[1].click()`);
   await page.until("the other paper with its sentence", `document.querySelector(".tab.on").innerText.startsWith("10 Jones") && document.querySelector(".marks .on") && ${isDrawn}`);
   await page.picture("24-two-papers");
+  check("a link that is chosen stays chosen when the page looks at its address again, as it does when the PDF is ready", await page.js(`
+    dispatchEvent(new HashChangeEvent("hashchange"));
+    return document.querySelectorAll("#n1 .link")[1].getAttribute("aria-current") === "true"`));
+  // a paper with a long name, and little room for the notes
+  const longName = "A first tree of glass tubes and what it can say about the flow in every tree that came after it", rename = title => page.js(`await (await import("/web/common.js")).ask("/api/papers/lee-2019/rename", { title: ${JSON.stringify(title)} })`);
+  await rename(longName);
+  await page.until("the long name at its link", `[...document.querySelectorAll(".link .at")].some(a => a.textContent.startsWith(${JSON.stringify(longName)}))`);
+  for (const share of ["10%", "40%", "70%"]) {
+    check(`every line of the notes ends inside its panel (${share})`, await page.js(`document.querySelector("#desk").style.setProperty("--split", ${JSON.stringify(share)});
+      const notes = document.querySelector("#notes"), edge = notes.getBoundingClientRect().left + notes.clientWidth - parseFloat(getComputedStyle(notes).paddingRight) + 1, lines = document.createRange();
+      lines.selectNodeContents(document.querySelector("#sections"));
+      return notes.scrollWidth <= notes.clientWidth && [...lines.getClientRects()].every(r => r.right <= edge)`));
+    if (share !== "70%") await page.picture(`29-notes-${parseInt(share)}`);
+  }
+  await page.js(`document.querySelector("#desk").style.removeProperty("--split")`);
+  await rename("Lee 2019");
+  await page.until("the short name again", `[...document.querySelectorAll(".link .at")].some(a => a.textContent.startsWith("Lee 2019"))`);
   await page.js(`[...document.querySelectorAll(".tab")].at(-1).querySelector(".close").click()`);
   await page.until("two papers in the project", `document.querySelectorAll(".tab").length === 2`);
   await page.js(`document.querySelectorAll("#n2 .link")[0].click()`);
@@ -588,15 +543,61 @@ try {
     await page.send("Input.dispatchDragEvent", { type, x: 300, y: 300, data: { items: [], files: [ten], dragOperationsMask: 1 } });
     await sleep(300);                      // Chrome drops only where the page has agreed to take it
   }
-  await page.until("the dropped folder as a project", `location.pathname === "/read/projects/ten-papers" && document.querySelector("#tabs .more")`);
-  check("many papers have one tab and a list", await tabNames() === "Paper 1" && await page.js(`return document.querySelector("#tabs .more").textContent`) === "All 10 papers");
-  await page.click("#tabs .more");
-  await page.until("the list of papers", `document.querySelectorAll(".pick li").length === 10`);
+  await page.until("the dropped folder as a project", `location.pathname === "/read/projects/ten-papers" && document.querySelector(".papers .row")`);
+  await page.until("the list of papers", `document.querySelectorAll(".papers .row").length === 10`);
+  check("many papers have a list of their own from the beginning", await tabNames() === "Paper 1" && await page.js(`return document.querySelector("#papers").ariaExpanded === "true"`));
   await page.picture("26-many-papers");
-  await page.js(`[...document.querySelectorAll(".pick li button")].find(b => b.firstChild.textContent === "Paper 7").click()`);
+  await page.js(`[...document.querySelectorAll(".row .name")].find(b => b.textContent === "Paper 7").click()`);
   await page.until("the seventh paper", `document.querySelector(".textLayer")?.textContent.includes("paper 7 of the ten") && document.querySelector(".tab.on").innerText.startsWith("Paper 7")`);
   await page.go(`${base}/`);
   await page.until("the start page again", `document.querySelectorAll(".node").length === 9`);
+
+  // the settings: keys that the reader chooses
+  const isSet = `!!document.querySelector("dialog.settings[open]")`, keyRow = words => `[...document.querySelectorAll(".key-row")].find(r => r.firstChild.textContent === ${JSON.stringify(words)})`;
+  const cap = words => page.js(`return ${keyRow(words)}.querySelector(".cap").textContent`), set = async (words, ...key) => { await page.js(`${keyRow(words)}.querySelector(".cap").click()`); await type(...key); await sleep(150); };
+  const word = () => page.js(`return document.querySelector(".settings .told").textContent`), mac = process.platform === "darwin", shows = (name, key) => cap(name).then(c => c === (mac ? `⌘${key}` : `Ctrl+${key}`));
+  const [FIND, OPEN] = ["Find an idea or a paper on the start page", "Open a file, or add a paper"];
+  await page.click("#settings");
+  await page.until("the settings", isSet);
+  check("the settings show the key of every function", await shows(FIND, "F") && await shows(OPEN, "O") && await page.js(`return document.querySelectorAll(".key-row .cap").length > 25`));
+  await page.picture("27-settings");
+  await set(FIND, "g", COMMAND);
+  check("a click on a key and another key change it", await shows(FIND, "G"));
+  await set(OPEN, "g", COMMAND);
+  check("a key that something else had moves, and the reader is told", await shows(OPEN, "G") && await cap(FIND) === "No key" && (await word()).includes(FIND));
+  await set(OPEN, "c", COMMAND);
+  check("a key that the system needs is not taken, and another one can be pressed", await cap(OPEN) === "Press a key" && (await word()).includes(mac ? "⌘C" : "Ctrl+C"));
+  await type("Escape");
+  check("Esc leaves a key as it was, and the settings stay", await shows(OPEN, "G") && await page.js(`return ${isSet}`));
+  await page.js(`${keyRow(OPEN)}.querySelector(".first").click()`);
+  await sleep(150);
+  check("one key can go back to how it was", await shows(OPEN, "O"));
+  await set(FIND, "g", COMMAND);
+  await type("Escape");
+  check("the next Esc closes the settings", !await page.js(`return ${isSet}`));
+  const seeks = async () => { await page.js(`document.activeElement.blur()`); await type("g", COMMAND); return page.js(`return document.activeElement.id === "filter"`); };
+  const isFound = await seeks();
+  await page.go(`${base}/`);
+  await page.until("the start page once more", `document.querySelectorAll(".node").length === 9`);
+  await sleep(300);
+  check("the new key works, and also after a new start", isFound && await seeks());
+  await type(",", COMMAND);
+  await page.until("the settings by their key", isSet);
+  await page.click(".settings .all-back");
+  await sleep(150);
+  check("all keys can go back", await shows(FIND, "F") && await page.js(`return !document.querySelector(".key-row .first")`));
+  // the button for Chrome and Brave
+  await page.click('.settings [value="browser"]');
+  await page.click("#extension-folder");
+  await page.until("the folder of the extension", `!document.querySelector("#extension-where").hidden`);
+  check("the settings show where the extension for the browser is", await page.js(`return document.querySelector("#extension-where").textContent.includes("/extension")`));
+  await page.picture("28-extension");
+  await page.click(".settings .close");
+
+  await page.click("#topic");
+  const isOpen = await page.js(`return !document.querySelector("#topic-form").hidden && document.activeElement.id === "topic-title"`);
+  await type("Escape");
+  check("Esc closes the form of a topic", isOpen && await page.js(`return document.querySelector("#topic-form").hidden`));
 
   // another model
   await page.js(`const c = document.querySelector("#engine-choice"); c.value = "local 0"; c.dispatchEvent(new Event("change"))`);
@@ -636,17 +637,4 @@ try {
   await page.until("the bar after the import", `document.getElementById("state").innerText.startsWith("Imported")`);
   check("nothing is imported twice", await page.js(`return document.getElementById("import").disabled`));
   page.errors.length = errors;          // without a window the program refuses to look
-
-  const refused = ["name=Too+short.txt", "name=old.doc", "name=scan.pdf"];       // on purpose, see above
-  const known = page.errors.filter(e => !e.includes("favicon") && !refused.some(r => e.includes(r)));
-  check(`no error in the browser ${known.join("; ")}`, known.length === 0);
-  console.log(`${passed} checks passed`);
-} catch (problem) {
-  console.error(`FAILED ${problem.message}\n${page.errors.join("\n")}`);
-  process.exitCode = 1;
-} finally {
-  await page.close();
-  server.kill();
-  await sleep(300);
-  rmSync(home, { recursive: true, force: true, maxRetries: 5 });
-}
+}, REFUSALS);

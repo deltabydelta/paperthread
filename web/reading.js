@@ -1,12 +1,16 @@
 // Notes on the left, the evidence on the right, and a thread from a statement to what it rests on.
-import { $, ask, make, smooth, teller, verdict } from "./common.js";
+import { $, ask, make, placeWords, smooth, teller, verdict } from "./common.js";
 import { setUpDivider } from "./divider.js";
 import { takeDrops } from "./drops.js";
+import { onEscape } from "./escape.js";
 import { drawProposals, setUpProposals } from "./proposals.js";
+import { rename } from "./rename.js";
+import "./settings.js";
+import { keyFor, onKey, onKeys, written } from "./shortcuts.js";
 import { isShown, setUpSide, tellNews, turnTo } from "./side.js";
 import { drawTalk, setUpTalk } from "./talk.js";
 
-const POLL_MS = 2000;
+const POLL_MS = 2000, BRIEF = 3500;
 const API = location.pathname.replace(/^\/read\//, "/api/");
 const PATH = location.pathname.replace(/^\/read\//, "");
 const [SHELF] = PATH.split("/");
@@ -19,7 +23,7 @@ const TEXTS = {
     ask: "What did you take from the paper? Or ask a question.", done: "I am done with this paper", starting: "reading the paper too", whole: "the paper",
   },
   projects: {
-    welcome: ["Read the papers first.", "Then write or say in the conversation what you took from them, from one or from all together. Your own words are best, in any order.",
+    welcome: ["Read the papers first.", "Then write or say in the conversation what you took from them, in your own words and in any order. The helper begins with the paper on the screen. For others, name them or say “all papers”.",
       CHECKED.replace("the paper", "the papers"), "You can also ask a question, for example where two papers disagree."],
     ask: "What did you take from the papers? Or ask a question.", done: "I am done with this project", starting: "looking at the papers too", whole: "the papers",
   },
@@ -39,6 +43,8 @@ let drawn = "";        // the notes now on the page, as text
 let seen = null;       // stamps of notes already shown, null before the first load
 let ready = false;     // the evidence can be shown
 let helper = "the helper";   // the name of the model that is chosen now
+let evidence;          // the right side: the panes of papers, or the sources of a topic
+let references = null, remarks = null;       // what belongs to papers, null for a topic
 
 // ---------------------------------------------------------------- choosing a link
 
@@ -46,7 +52,7 @@ let helper = "the helper";   // the name of the model that is chosen now
 function mark(key) {
   active = key;
   for (const l of links) l.button.setAttribute("aria-current", String(l.key === key));
-  evidence.draw(links, active);
+  evidence.setLinks(links, active);
   moveThread();
 }
 
@@ -54,8 +60,9 @@ function choose(key, { from = "notes" } = {}) {
   mark(key);
   const link = links.find(l => l.key === key);
   if (!link) return;
+  remarks?.letGo();
   history.replaceState(null, "", "#" + link.noteId);
-  if (from !== "evidence") evidence.show(link);
+  if (from !== "evidence" && !link.lost) evidence.show(link);
   if (from === "notes") return;
   turnTo("notes");
   link.button.scrollIntoView({ block: "center", behavior: smooth() });
@@ -68,12 +75,15 @@ function step(by) {
   choose(links[next].key, { from: "keys" });
 }
 
-addEventListener("keydown", e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("textarea, input")) return;
-  if (e.key === "j") step(1);
-  else if (e.key === "k") step(-1);
-  else if (e.key === "Escape") choose(null);
+onKey("next", () => step(1));
+onKey("previous", () => step(-1));
+onKeys(() => {
+  const keys = ["next", "previous"].filter(keyFor).flatMap((name, i) => [i ? " or " : "", make("kbd", { textContent: written(name) })]);
+  $("keys").replaceChildren("Press ", ...(keys.length ? [...keys, " to step through the links, "] : []), make("kbd", { textContent: "Esc" }), " to let go.");
 });
+onKey("write", () => { turnTo("conversation"); $("words").focus(); });
+onKey("speak", () => { turnTo("conversation"); $("speak").click(); });
+onEscape("chosen", () => { const was = active !== null; if (was) choose(null); return was; });
 
 function showNote(id) {
   turnTo("notes");
@@ -83,8 +93,8 @@ function showNote(id) {
 }
 
 function openFromAddress() {
-  const id = location.hash.slice(1);
-  const link = links.find(l => l.noteId === id);
+  const id = location.hash.slice(1), ofNote = links.filter(l => l.noteId === id);
+  const link = ofNote.find(l => l.key === active) ?? ofNote[0];       // the reader may have chosen another one of this note already
   if (link && ready) choose(link.key, { from: "address" });
   else if (/^n\d+$/.test(id)) {
     turnTo("notes");
@@ -118,7 +128,7 @@ let waiting = false;
 function moveThread() {
   if (waiting) return;
   waiting = true;
-  requestAnimationFrame(() => { waiting = false; placeThread(); });
+  requestAnimationFrame(() => { waiting = false; placeThread(); remarks?.drawTies(); });
 }
 $("notes").addEventListener("scroll", moveThread, { passive: true });
 addEventListener("resize", moveThread);
@@ -126,13 +136,10 @@ addEventListener("resize", moveThread);
 // ---------------------------------------------------------------- the notes
 
 function linkButton(link, key, noteId, sources) {
-  let words, at;
-  const page = `${link.paper ? `${references.nameOf(link.paper)}, ` : ""}page ${link.page}`;
-  if (link.type === "quote") [words, at] = [make("q", { textContent: link.text }), page];
-  else if (link.type === "box") [words, at] = [make("span", { className: "spot", textContent: link.label }), page];
-  else [words, at] = [make("span", { className: "spot", textContent: sources.get(link.id)?.title ?? link.id }), link.id];
-  const button = make("button", { type: "button", className: "link", onclick: () => choose(key) },
-    words, make("span", { className: "at", textContent: at }));
+  const inside = link.type === "source"
+    ? [make("span", { className: "spot", textContent: sources.get(link.id)?.title ?? link.id }), make("span", { className: "at", textContent: link.id })]
+    : placeWords(link, link.paper && references.nameOf(link.paper));
+  const button = make("button", { type: "button", className: "link", onclick: () => choose(key) }, ...inside);
   links.push({ ...link, key, noteId, button });
   return button;
 }
@@ -219,7 +226,8 @@ async function refresh() {
   $("made-from").hidden = !now.reading.made_from;
   $("made-from").textContent = `Made from ${now.reading.made_from}. Its layout can differ here.`;
   evidence.fill?.(now.sources);
-  const text = JSON.stringify([now.notes, now.sources]);
+  const named = now.notes.flatMap(n => n.points).flatMap(p => p.links ?? []).map(l => l.paper && references.nameOf(l.paper));
+  const text = JSON.stringify([now.notes, now.sources, named]);        // a paper can get another name
   if (text !== drawn) {
     const place = $("notes").scrollTop;
     drawNotes(now);
@@ -230,9 +238,17 @@ async function refresh() {
   drawProposals(now.proposals);
   drawKept(now.ideas);
   helper = now.engine.name;
-  drawTalk(now);
-  await references?.refresh(now.cited);
+  drawTalk(now, new Map([...now.notes.map(n => [n.id, () => showNote(n.id)]), ...(remarks?.named() ?? [])]));
+  if (!references) return;
+  evidence.follows(PATH, now.reading.version);
+  if (await remarks.refresh(now.remarks)) await references.reload();       // the same stamp tells of new names and of another PDF
+  await references.refresh(now.cited);
 }
+
+$("title").addEventListener("contextmenu", e => {
+  e.preventDefault();
+  rename({ path: PATH, title: $("title").textContent, box: $("title").getBoundingClientRect(), renamed: refresh });
+});
 
 // ---------------------------------------------------------------- how the room is shared
 
@@ -242,33 +258,63 @@ setUpDivider({ id: "divider", on: desk, value: "--split", keep: "split", less: "
 setUpDivider({ id: "height", on: side, value: "--talk", keep: "talk", less: "ArrowDown", more: "ArrowUp",
   share: e => { const box = side.getBoundingClientRect(); return 100 * (box.bottom - e.clientY) / box.height; },
   now: () => 100 * $("talk").offsetHeight / side.offsetHeight });
-setUpSide(moveThread);           // after the lines: they measure how both parts share the side
+setUpSide(moveThread, HAS_PDFS);           // after the lines: they measure how both parts share the side
 new ResizeObserver(moveThread).observe($("notes"));
 
 // ---------------------------------------------------------------- start
 
-const references = HAS_PDFS ? await import("./references/state.js") : null;
-/** The PDF that is shown first: a project begins with the first of its papers. */
-const first = SHELF === "projects" ? (await ask(`${API}/references`)).beside[0]?.path : PATH;
 const pane = { moved: moveThread, pick: link => choose(link.key, { from: "evidence" }) };
-const evidence = HAS_PDFS
-  ? (await import("./paper.js")).openPaper({ ...pane, main: first, cite: (await import("./references/card.js")).showCard, turned: references.turned,
-      ready: () => { ready = true; openFromAddress(); } })
-  : (await import("./sources.js")).openSources(pane);
-if (!HAS_PDFS) ready = true;
+
+/** Everything that belongs to the pages of papers. */
+async function openPapers() {
+  const says = teller($("says"));
+  let leaving = 0;
+  /** What the reader is told stays until the next action, or with "brief" some seconds. */
+  const tell = (what, manner) => {
+    clearTimeout(leaving);
+    $("notice").hidden = !what;
+    says(what, manner === "brief" ? "calm" : manner);
+    if (manner === "brief") leaving = setTimeout(tell, BRIEF);
+  };
+  $("heard").onclick = () => tell(null);
+  const [view, state, { openPanes }, { showCard }, bridges, comments, marks, answers] = await Promise.all([ask(`${API}/references`), import("./references/state.js"),
+    import("./panes.js"), import("./references/card.js"), import("./remarks/bridges.js"), import("./remarks/comments.js"), import("./remarks/state.js"),
+    import("./remarks/answers.js")]);
+  const known = view.beside.map(p => p.path), main = SHELF === "projects" ? known[0] : PATH;      // a project begins with the first of its papers
+  const several = () => state.papers().length > 1;
+  references = state;
+  marks.setUp({ reading: PATH, tell });
+  evidence = openPanes({ ...pane, main, nameOf: state.nameOf, pinned: state.pinned, several,
+    spots: path => [...comments.commentSpots(path), ...bridges.bridgeSpots(path), ...answers.proofSpots(path)], lines: marks.linesOf, cite: showCard,
+    opened: p => { comments.putComments(p); state.opened(p.path).catch(problem => tell(problem.message)); },
+    turned: state.turned, chose: bridges.placeKnob, ready: () => { ready = true; openFromAddress(); } });
+  await state.setUp({ view, evidence, main: PATH, tell });
+  answers.setUpAnswers({ evidence, nameOf: state.nameOf, chose: () => mark(null) });
+  comments.setUpComments(evidence);
+  bridges.setUpBridges({ evidence, several });
+  remarks = { refresh: marks.refresh, drawTies: bridges.drawTies, letGo: answers.letGo, named: comments.named };
+  const [{ setUpPapers }, tabs, list, pen, marked, history] = await Promise.all([import("./references/papers.js"), import("./references/tabs.js"),
+    import("./remarks/list.js"), import("./remarks/pen.js"), import("./marked.js"), import("./remarks/history.js"), import("./references/list.js")]);
+  setUpPapers(tabs.drawTabs);
+  tabs.setUpTabs();
+  list.setUpList({ go: evidence.show, nameOf: state.nameOf });
+  pen.setUpPen(evidence);
+  history.setUpHistory();
+  marked.setUpMarked({ evidence, room: $("panes"), api: API, helper: () => helper, sent: () => { turnTo("conversation"); return refresh(); } });
+  takeDrops(tell, (file, target) => state.addFile(file, target.closest("[data-entry]")?.dataset.entry));
+  const places = view.pinned.filter(path => path === PATH || known.includes(path));
+  evidence.start(places.length ? places : [main]).catch(e => tell(`The PDF could not be shown: ${e.message}`));
+  if (!main) tell("The library has none of the papers of this project any more. You can add others above the empty page.");
+}
 
 welcome();
-setUpTalk({ api: API, refresh, showNote, showPassage: about => evidence.show({ ...about, type: "quote" }), starting: TEXT.starting });
+setUpTalk({ api: API, refresh, showPassage: about => evidence.show({ ...about, type: "quote" }), shown: () => evidence?.current, starting: TEXT.starting });
 setUpProposals({ api: API, refresh, showNote });
-if (HAS_PDFS) {
-  await import("./references/list.js");
-  (await import("./references/tabs.js")).setUpTabs(evidence.turnTo);
-  await references.setUp({ evidence, main: PATH, tell: complain }).catch(e => complain(e.message));
-  (await import("./marked.js")).setUpMarked({ evidence, scroller: $("scroller"), api: API, helper: () => helper,
-    sent: () => { turnTo("conversation"); return refresh(); } });
+if (HAS_PDFS) await openPapers();
+else {
+  evidence = (await import("./sources.js")).openSources(pane);
+  ready = true;
+  takeDrops(complain);
 }
-takeDrops(complain, references ? (file, target) => references.addFile(file, target.closest("[data-entry]")?.dataset.entry) : undefined);
 await refresh();
 setInterval(refresh, POLL_MS);
-if (!first) complain("The library has none of the papers of this project any more. You can add others above the empty page.");
-evidence.opened.catch(e => complain(`The PDF could not be shown: ${e.message}`));

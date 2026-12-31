@@ -251,13 +251,32 @@ fn a_picture_has_one_pixel_per_point_and_a_box_two() {
     let desk = desk();
     let paper = desk.paper();
     let out = desk.folder.path().join("page.png");
-    engine::picture(&paper.pdf(), 1, None, &out).unwrap();
+    engine::picture(&paper.pdf(), 1, None, &[], &out).unwrap();
     assert_eq!(image::image_dimensions(&out).unwrap(), (600, 800));
-    engine::picture(&paper.pdf(), 1, Some([45.0, 290.0, 300.0, 330.0]), &out).unwrap();
+    engine::picture(&paper.pdf(), 1, Some([45.0, 290.0, 300.0, 330.0]), &[], &out).unwrap();
     assert_eq!(image::image_dimensions(&out).unwrap(), (510, 80));
     let ink = image::open(&out).unwrap().to_luma8().pixels().filter(|p| p.0[0] < 128).count();
     assert!(ink > 100, "the table's words must be in the box, found {ink} dark pixels");
-    assert!(engine::picture(&paper.pdf(), 3, None, &out).is_err());
+    assert!(engine::picture(&paper.pdf(), 3, None, &[], &out).is_err());
+}
+
+#[test]
+fn a_picture_shows_what_the_reader_wrote_by_hand() {
+    let desk = desk();
+    let paper = desk.paper();
+    let out = desk.folder.path().join("page.png");
+    // an empty part of the page, crossed by one line of the pen
+    let line = vec![vec![[0.5, 0.7], [0.75, 0.7]]];
+    let coloured = |part| {
+        engine::picture(&paper.pdf(), 1, part, &line, &out).unwrap();
+        let (mut n, picture) = (0, image::open(&out).unwrap().to_rgb8());
+        picture.pixels().for_each(|p| n += usize::from(p.0[0].saturating_sub(p.0[1]) > 40));
+        n
+    };
+    let whole = coloured(None);
+    assert!((250..900).contains(&whole), "150 points long and about two wide, found {whole}");
+    let part = coloured(Some([300.0, 540.0, 450.0, 580.0]));
+    assert!(part > 2 * whole, "twice the size in a box, found {part}");
 }
 
 // ------------------------------------------------------------------------------ notes
@@ -350,7 +369,7 @@ fn a_number_missing_from_the_evidence_is_reported() {
     let quote = "The pressure rose by 1.5 mmHg in every patient";
     let wrong = json!({"points": [{"text": "It rose by 7 mmHg.", "quotes": [quote]}]});
     assert!(paper.add_notes(said_with(wrong), false).unwrap().warnings[0].contains('7'));
-    let good = json!({"points": [{"text": "Table 2 gives one mean of 43.", "boxes": [
+    let good = json!({"points": [{"text": "Table 2 gives one mean of 20.", "boxes": [
         {"page": 1, "box": [45, 290, 300, 330], "label": "Table 2"}]}]});
     assert!(paper.add_notes(said_with(good), false).unwrap().warnings.is_empty());
 }

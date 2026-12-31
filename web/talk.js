@@ -5,7 +5,7 @@ import { speechInto } from "./speech.js";
 
 const box = $("words"), lines = $("lines");
 const draft = `draft ${location.pathname}`;
-let drawn = "", openNote = () => {}, openPassage = () => {}, starting = "";
+let drawn = "", openPassage = () => {}, shownPaper = () => undefined, starting = "";
 
 // ---------------------------------------------------------------- the state of the helper
 
@@ -33,19 +33,19 @@ function describe({ talk, engine, proposals }) {
 
 function line(message, known, name) {
   const text = make("p");
-  for (const part of message.text.split(/\b(n\d+)\b/i)) {         // "n3" becomes a link to that note, "N3" from another model too
-    const id = part.toLowerCase();
-    text.append(known.has(id)
-      ? make("button", { type: "button", className: "to-note", textContent: id, onclick: () => openNote(id) }) : part);
-  }
+  message.text.split(/\b([nN]\d+|c\d+)\b/).forEach((part, k) => {        // every second part is a name. "N3" comes from some models
+    const id = part.toLowerCase(), lead = k % 2 && known.get(id);
+    text.append(lead ? make("button", { type: "button", className: "to-note", textContent: id, onclick: lead }) : part);
+  });
   const { about } = message;
   if (about) text.prepend(make("button", { type: "button", className: "passage", title: `Page ${about.page}`, textContent: about.text, onclick: () => openPassage(about) }));
   return make("li", { className: message.from },
     make("b", { textContent: message.from === "reader" ? "You" : message.by ?? name }), text);
 }
 
-export function drawTalk(now) {
-  const { talk, engine, notes } = now, state = describe(now);
+/** `known` says where a name in the conversation leads to: "n3" to that note, "c2" to that comment. */
+export function drawTalk(now, known) {
+  const { talk, engine } = now, state = describe(now);
   if ($("state").textContent !== state) $("state").textContent = state;
   const trouble = talk.state === "none" && talk.trouble;
   $("talk").dataset.helper = trouble ? "trouble" : talk.state;
@@ -57,11 +57,10 @@ export function drawTalk(now) {
   $("again").hidden = !(trouble && engine.starts) && talk.state !== "done";
   $("again").textContent = trouble ? "Start again" : "Go on";
   $("writing").hidden = talk.state === "done";
-  const stamp = JSON.stringify([talk.messages, notes.map(n => n.id)]);
+  const stamp = JSON.stringify([talk.messages, [...known.keys()]]);
   if (stamp === drawn) return;
   if (drawn && talk.messages.length > lines.children.length && talk.messages.at(-1).from !== "reader") tellNews("conversation");
   drawn = stamp;
-  const known = new Set(notes.map(n => n.id));
   lines.replaceChildren(...talk.messages.map(m => line(m, known, engine.name)));
   lines.hidden = talk.messages.length === 0;
   lines.scrollTop = lines.scrollHeight;
@@ -77,9 +76,9 @@ function fit() {
 
 const tell = text => { $("hint").textContent = text; };
 
-export function setUpTalk({ api, refresh, showNote, showPassage, starting: does }) {
-  openNote = showNote;
+export function setUpTalk({ api, refresh, showPassage, shown, starting: does }) {
   openPassage = showPassage;
+  shownPaper = shown;
   starting = does;
   const speech = speechInto({ button: $("speak"), box, tell });
   box.value = localStorage.getItem(draft) ?? "";
@@ -103,7 +102,7 @@ export function setUpTalk({ api, refresh, showNote, showPassage, starting: does 
     if (!text) return;
     $("send").disabled = true;
     try {
-      await ask(`${api}/say`, { text });
+      await ask(`${api}/say`, { text, shown: shownPaper() });
       box.value = "";
       localStorage.removeItem(draft);
       tell("");

@@ -1,16 +1,20 @@
 // The list of all references of the paper that is shown, and the button that imports them all.
 import { $, button, count, make } from "../common.js";
+import { onEscapeIn } from "../escape.js";
 import { item } from "./item.js";
 import { act, onChange, openBeside, progressOf, referencesOf, shownPaper } from "./state.js";
 
+const NONE = "No references were found in the text of this paper.";
 const panel = $("list"), opener = $("references");
 let drawn = "";              // nothing is drawn again without a reason, or an open abstract would fold
+
+const close = () => Object.assign(button("×", () => toggle(false), "close"), { title: "Close the references", ariaLabel: "Close the references" });
 
 function head({ entries }) {
   const number = kind => entries.filter(e => e.status === kind).length;
   const facts = [[number("here"), "in your library"], [number("by_hand"), "need a manual import"], [number("unknown"), "not found"]]
     .filter(([n]) => n).map(([n, words]) => `${n} ${words}`).join(", ");
-  const now = progressOf(), node = make("header", {}, make("h2", { textContent: count(entries.length, "reference", "references") }));
+  const now = progressOf(), node = make("header", {}, close(), make("h2", { textContent: count(entries.length, "reference", "references") }));
   if (facts) node.append(make("p", { className: "quiet", textContent: `${facts}.` }));
   if (now?.now.length) {
     node.append(make("progress", { max: now.total, value: now.done, ariaLabel: "References looked for" }),
@@ -27,10 +31,18 @@ function head({ entries }) {
 }
 
 function draw() {
-  const view = referencesOf();
-  opener.hidden = !view?.entries.length;
-  opener.textContent = `References ${view?.entries.length ?? 0}`;
-  if (!view || panel.hidden) return;
+  const view = referencesOf(), some = view?.entries.length ?? 0;
+  // the button stays while the panel is open, also when the paper on the screen has no references: it closes the panel
+  opener.hidden = false;
+  opener.disabled = !some && panel.hidden;
+  opener.textContent = `References ${some}`;
+  opener.title = some ? "" : NONE;
+  if (panel.hidden) return;
+  if (!some) {
+    drawn = "";
+    panel.replaceChildren(make("header", {}, close(), make("h2", { textContent: "References" })), make("p", { className: "quiet", textContent: view ? NONE : "" }));
+    return;
+  }
   const { stamp, progress, entries, cited_by } = view, now = JSON.stringify([shownPaper(), stamp, progress, entries.length, cited_by]);
   if (now === drawn) return;
   drawn = now;
@@ -46,9 +58,9 @@ function toggle(on) {
   opener.setAttribute("aria-expanded", on);
   drawn = "";
   draw();
-  (on ? panel : opener).focus();
+  if (on) panel.focus(); else if (!opener.disabled) opener.focus();
 }
 
 opener.onclick = () => toggle(panel.hidden);
-panel.addEventListener("keydown", e => { if (e.key === "Escape") toggle(false); });
+onEscapeIn(panel, () => toggle(false));
 onChange(draw);

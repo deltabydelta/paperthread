@@ -5,6 +5,7 @@ use crate::notes::{
     BoxDraft, Kind, Link, Note, NoteDraft, Point, PointDraft, QuoteDraft, Searched, Source, SourceDraft, Verdict,
 };
 use crate::references::{self, References};
+use crate::replace::{Former, Spot};
 use crate::talk::{Talk, Who};
 use crate::text::{PaperText, Words, numbers_missing};
 use crate::{markdown, pdf, store};
@@ -62,6 +63,9 @@ pub struct Original {
 pub struct Info {
     pub shelf: Shelf,
     pub title: String,
+    /// The title that it was opened with, when the reader gave it another one. A folder finds its project by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_title: Option<String>,
     pub opened: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdf: Option<PdfInfo>,
@@ -73,13 +77,43 @@ pub struct Info {
     /// The paper whose reference it is, when it came that way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub came_with: Option<String>,
+    /// The PDFs that it had before, the oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaced: Vec<Former>,
+    /// When it got its present PDF, if it is not the first one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_at: Option<String>,
 }
 
 impl Info {
     /// A reading that is opened now and has no PDF of its own.
     pub(crate) fn new(shelf: Shelf, title: &str) -> Self {
         let title = title.to_owned();
-        Self { shelf, title, opened: store::now(), pdf: None, original: None, doi: None, came_with: None }
+        let opened = store::now();
+        Self {
+            shelf,
+            title,
+            first_title: None,
+            opened,
+            pdf: None,
+            original: None,
+            doi: None,
+            came_with: None,
+            replaced: Vec::new(),
+            replaced_at: None,
+        }
+    }
+
+    /// Short and another one for each PDF.
+    pub fn version(&self) -> String {
+        self.pdf.as_ref().map_or(String::new(), |p| p.sha256.chars().take(12).collect())
+    }
+
+    /// Is this file the PDF of the paper, what it was made from, or one that it had before?
+    pub(crate) fn has_file(&self, sha256: &str) -> bool {
+        let pdfs = self.pdf.iter().chain(self.replaced.iter().map(|f| &f.pdf)).map(|p| &p.sha256);
+        let originals = self.original.iter().chain(self.replaced.iter().filter_map(|f| f.original.as_ref()));
+        pdfs.chain(originals.map(|o| &o.sha256)).any(|s| s == sha256)
     }
 }
 
@@ -130,6 +164,33 @@ impl Reading {
         }
     }
 
+    /// Gives it another title. Its folder, and with it its address, stays as it is.
+    pub(crate) fn rename(&self, title: &str) -> Result<Self> {
+        let title = title.trim();
+        if title.is_empty() {
+            return refuse("It needs a name");
+        }
+        {
+            let _lock = store::lock(&self.dir)?;
+            let mut info = Self::load(&self.dir)?.info;
+            let before = std::mem::replace(&mut info.title, title.to_owned());
+            info.first_title.get_or_insert(before);
+            store::write_json(&self.dir.join("reading.json"), &info)?;
+        }
+        let renamed = Self::load(&self.dir)?;
+        renamed.write_pages()?;
+        Ok(renamed)
+    }
+
+    /// Writes the pages for people again that carry the title, as far as there are any.
+    fn write_pages(&self) -> Result<()> {
+        let _lock = store::lock(&self.dir)?;
+        if self.dir.join("notes.json").is_file() {
+            self.save_notes(&self.load_notes()?)?;
+        }
+        self.write_remarks(&self.remarks()?)
+    }
+
     /// Its folder name.
     pub fn name(&self) -> &str {
         self.dir.file_name().and_then(|n| n.to_str()).unwrap_or_default()
@@ -172,6 +233,11 @@ impl Reading {
             }
         };
         Ok(self.text.get_or_init(|| (sha256, PaperText::new(words))))
+    }
+
+    pub(crate) fn into_text(self) -> Result<PaperText> {
+        self.read_text()?;
+        self.text.into_inner().map_or_else(|| refuse("There is no text"), |(_, text)| Ok(text))
     }
 
     pub fn text(&self) -> Result<&PaperText> {
@@ -219,7 +285,7 @@ impl Reading {
 
     pub fn quote_link(&self, quote: &str, page: Option<usize>) -> Result<Link> {
         let place = self.text()?.find(quote, page)?;
-        Ok(Link::Quote { page: place.page, text: place.text, rects: place.rects, paper: None })
+        Ok(Link::Quote { page: place.page, text: place.text, rects: place.rects, paper: None, lost: None })
     }
 
     /// Another paper of the same library.
@@ -239,11 +305,11 @@ impl Reading {
         if self.info.shelf == Shelf::Topics {
             return refuse("A topic points to sources, not into a PDF");
         }
-        Ok(match make(&self.other(path)?)? {
-            Link::Quote { page, text, rects, .. } => Link::Quote { page, text, rects, paper: Some(path.to_owned()) },
-            Link::Box { page, label, rects, .. } => Link::Box { page, label, rects, paper: Some(path.to_owned()) },
-            link @ Link::Source { .. } => link,
-        })
+        let mut link = make(&self.other(path)?)?;
+        if let Link::Quote { paper, .. } | Link::Box { paper, .. } = &mut link {
+            *paper = Some(path.to_owned());
+        }
+        Ok(link)
     }
 
     pub fn box_link(&self, draft: &BoxDraft) -> Result<Link> {
@@ -269,7 +335,7 @@ impl Reading {
                  own words may follow a comma (\"Table 2, second row\")"
             ));
         }
-        Ok(Link::Box { page, label: label.clone(), rects: vec![text.fractions(page, bounds)], paper: None })
+        Ok(Link::Box { page, label: label.clone(), rects: vec![text.fractions(page, bounds)], paper: None, lost: None })
     }
 
     fn source_link(&self, id: &str) -> Result<Link> {
@@ -284,7 +350,7 @@ impl Reading {
     fn words_under(&self, link: &Link) -> Result<String> {
         Ok(match link {
             Link::Quote { text, .. } => text.clone(),
-            Link::Box { page, label, rects, paper } => {
+            Link::Box { page, label, rects, paper, .. } => {
                 let there = paper.as_deref().map(|p| self.other(p)).transpose()?;
                 format!("{label} {}", there.as_ref().unwrap_or(self).text()?.words_in(*page, rects[0]))
             }
@@ -303,11 +369,35 @@ impl Reading {
         store::write(&self.dir.join("notes.md"), markdown::notes(&self.info, &notes.notes, &self.sources()?).as_bytes())
     }
 
+    /// Hands over every place on the pages of a paper that is kept here: in notes, remarks, references and the talk.
+    pub(crate) fn visit(&self, paper: &str, change: &mut dyn FnMut(Spot)) -> Result<()> {
+        let own = self.path();
+        let chosen = |of: Option<&str>| of.unwrap_or(&own) == paper;
+        {
+            let _lock = store::lock(&self.dir)?;
+            let mut state = self.load_notes()?;
+            let links = state.notes.iter_mut().flat_map(|n| &mut n.points).flat_map(|p| &mut p.links);
+            let mut any = false;
+            for spot in links.filter(|l| chosen(l.paper())).filter_map(Link::spot) {
+                change(spot);
+                any = true;
+            }
+            if any {
+                self.save_notes(&state)?;
+            }
+        }
+        self.visit_remarks(chosen, change)?;
+        if own == paper {
+            self.visit_places(change)?;
+        }
+        self.talk().visit(chosen, change)
+    }
+
     pub fn notes(&self) -> Result<Vec<Note>> {
         Ok(self.load_notes()?.notes)
     }
 
-    fn build(&self, id: String, draft: &Value, warnings: &mut Vec<String>) -> Result<Note> {
+    pub(crate) fn build(&self, id: String, draft: &Value, warnings: &mut Vec<String>) -> Result<Note> {
         let draft: NoteDraft = match serde_json::from_value(draft.clone()) {
             Ok(draft) => draft,
             Err(e) => return refuse(format!("A note has the wrong form: {e}")),
@@ -506,6 +596,9 @@ impl Reading {
         }
         for (note, link) in &all {
             let wrong = match (link, texts.get(&link.paper())) {
+                (Link::Quote { text: words, .. } | Link::Box { label: words, .. }, _) if link.is_lost() => {
+                    Some(format!("\"{words}\" is not in the PDF that took the place of the old one"))
+                }
                 (Link::Quote { page, text, rects, .. }, Some(paper)) => {
                     let found = *page <= paper.pages.len()
                         && paper.runs(text, Some(*page)).into_iter().any(|run| {
@@ -534,7 +627,12 @@ impl Reading {
     pub fn reader_words(&self) -> Result<String> {
         let said = self.talk().messages()?.into_iter().filter(|m| m.from == Who::Reader).map(|m| m.text);
         let headings = self.notes()?.into_iter().filter(|n| n.kind == Kind::Said).map(|n| n.heading);
-        Ok(said.chain(headings).collect::<Vec<_>>().join("\n"))
+        let papers = if self.info.shelf == Shelf::Projects { self.papers()? } else { Vec::new() };
+        let mut comments = self.remarks()?.comments;
+        for paper in &papers {
+            comments.extend(paper.remarks()?.comments);
+        }
+        Ok(said.chain(headings).chain(comments.into_iter().map(|c| c.words)).collect::<Vec<_>>().join("\n"))
     }
 }
 

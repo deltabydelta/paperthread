@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Import to Paperthread",
+  "version": "1.0.0",
+  "description": "Puts the PDF you are looking at into Paperthread, in a new project or one that you have.",
+  "homepage_url": "https://github.com/deltabydelta/paperthread",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmnDH4GyXHDYwBl0luN/7PwaPbqflEX9gfI+rNTU6H+qofrUdApdw5NhFB7d6W8KiF0CMlyeVBJnUE8yVmwEluxtCxL6Un6VoSFIA9M3oqnwWNYtPpOyTJqYP/GPY/QZ9hO+awyOgifx3H/mdwKWkX5/Pxu/hR4ZgdnLPnr1/H7sVlIMjOpFXLot4R3Rm/bXsVo34RLQzKIFBtZbEOYtJ+kmtPM3xr1v63sbwoBbV6IAbjvNfwTR9dsJ/F2Y/SZ7+CkOSDkKQYDA+M1vmRHeWVbAdofg0TKi/kExHs/Jl0hunKo06XBFY3RRP5aTW4gkm3aSKipEvDCvs/6qLwV6RcwIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_title": "Import to Paperthread",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

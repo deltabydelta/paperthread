@@ -3,8 +3,13 @@ import { waysToAdd } from "./add.js";
 import { $, ask, button, count, day, facts, make, openFile, openSite, teller, verdict } from "./common.js";
 import { takeDrops } from "./drops.js";
 import { setUpEngine } from "./engine.js";
+import { askingButton, onEscapeIn } from "./escape.js";
 import { chooseFolder, openFolder } from "./folder.js";
 import { drawMap, highlight, setUpMap } from "./map.js";
+import { showMenu } from "./menu.js";
+import "./settings.js";
+import { onKey, onKeys, withKey } from "./shortcuts.js";
+import { rename } from "./rename.js";
 
 const OPEN = { papers: "Open the paper", projects: "Open the project", topics: "Open the topic" };
 const tell = teller($("problem"));
@@ -16,9 +21,17 @@ const toIdea = (name, title) => make("a", { href: `#${encodeURIComponent(name)}`
 
 // ---------------------------------------------------------------- the lists
 
+/** Asks for another name, beside the place where the old one stands. */
+const renameAt = (r, node) => rename({ path: r.path, title: r.title, box: node.getBoundingClientRect(), renamed: async () => { await load(); draw(); } });
+
 function readingRow(r) {
-  return make("li", {}, make("a", { href: `/read/${r.path}` }, r.title, make("small", { textContent: facts(r) }),
+  const row = make("li", {}, make("a", { href: `/read/${r.path}` }, r.title, make("small", { textContent: facts(r) }),
     r.waiting ? make("strong", { textContent: r.waiting === 1 ? "1 idea waits for you" : `${r.waiting} ideas wait for you` }) : null));
+  row.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    showMenu(e, [[OPEN[r.shelf], () => { location.href = `/read/${r.path}`; }], ["Rename", () => renameAt(r, row)]]);
+  });
+  return row;
 }
 
 function ideaRow(i) {
@@ -82,13 +95,14 @@ function ideaPage(idea) {
   const words = make("textarea", { value: now.words, rows: 4, hidden: true, ariaLabel: "Your words" });
   const text = make("p", { className: "words", textContent: now.words });
   const edit = make("button", { type: "button", textContent: "Change the words" });
+  const leave = () => { [words.hidden, text.hidden, edit.textContent] = [true, false, "Change the words"]; };
+  onEscapeIn(words, () => { words.value = now.words; leave(); });
   edit.onclick = () => {
     if (words.hidden) {
       [words.hidden, text.hidden, edit.textContent] = [false, true, "Save the words"];
       words.focus();
-    } else if (words.value.trim() === now.words) {
-      [words.hidden, text.hidden, edit.textContent] = [true, false, "Change the words"];
-    } else change(idea, "reword", problem)({ words: words.value });
+    } else if (words.value.trim() === now.words) leave();
+    else change(idea, "reword", problem)({ words: words.value });
   };
   const ties = tiesOf(idea);
   const others = overview.ideas.filter(i => i.name !== idea.name && !ties.some(t => t.to === i.name));
@@ -96,12 +110,7 @@ function ideaPage(idea) {
   const why = make("input", { placeholder: "Why do they belong together?", ariaLabel: "The reason", autocomplete: "off" });
   const link = make("form", { className: "new-link" }, to, why, make("button", { type: "submit", textContent: "Link" }));
   link.onsubmit = e => { e.preventDefault(); change(idea, "link", problem)({ to: to.value, why: why.value }); };
-  const remove = make("button", { type: "button", className: "plain", textContent: "Take it off the map" });
-  remove.onclick = () => {
-    if (remove.dataset.sure) return change(idea, "remove", problem)({});
-    remove.dataset.sure = "yes";
-    remove.textContent = "Yes, take it off the map";
-  };
+  const remove = askingButton("Take it off the map", "Yes, take it off the map", () => change(idea, "remove", problem)({}), "plain");
   return [back(), make("h1", { textContent: idea.title }), text, words, origin(now), checks(now),
     make("p", { className: "choices" }, edit), problem,
     make("h2", { textContent: "Linked ideas" }),
@@ -121,7 +130,7 @@ function readingPage(r) {
   const ideas = overview.ideas.filter(i => i.entries.some(e => e.source === r.path));
   const list = (title, rows) => rows.length ? [make("h2", { textContent: title }), make("ul", { className: "rows" }, ...rows)] : [];
   return [back(), make("h1", { textContent: r.title }), make("p", { className: "quiet", textContent: `${facts(r)}, opened ${day(r.opened)}` }),
-    make("p", { className: "choices" }, make("a", { className: "button main", href: `/read/${r.path}`, textContent: OPEN[r.shelf] })),
+    make("p", { className: "choices" }, make("a", { className: "button main", href: `/read/${r.path}`, textContent: OPEN[r.shelf] }), button("Rename", e => renameAt(r, e.target))),
     ...list("Ideas from it", ideas.map(ideaRow)),
     ...list(r.shelf === "projects" ? "Its papers" : "Linked with", r.beside.map(readingOf).filter(Boolean).map(readingRow)),
     ...list("It cites", r.cites.map(path => readingOf(path)).filter(Boolean).map(readingRow)),
@@ -158,13 +167,18 @@ const [file, ...others] = waysToAdd({
 });
 const project = button("Open a folder", () => chooseFolder(folder => openFolder(folder, tell).catch(problem => tell(problem.message))));
 project.title = "All PDFs of a folder as one project, with one conversation and one set of notes";
+Object.assign(others[0], { id: "open-web" });
+[file.id, project.id] = ["open-file", "open-folder"];
 $("ways").replaceChildren(file, project, ...others);
+onKeys(() => { file.title = withKey(file.dataset.what ??= file.title, "open"); });
 $("topic").onclick = () => { $("topic-form").hidden = !$("topic-form").hidden; $("topic-title").focus(); };
+onEscapeIn($("topic-form"), () => { $("topic-form").hidden = true; });
 $("topic-form").onsubmit = async e => {
   e.preventDefault();
   try { location.href = `/read/${(await ask("/api/topic", { title: $("topic-title").value })).path}`; } catch (p) { tell(p.message); }
 };
 $("filter").oninput = drawLists;
+onKey("find", () => { $("filter").focus(); return document.activeElement === $("filter"); });
 takeDrops(tell);
 
 async function load() {

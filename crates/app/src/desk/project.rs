@@ -9,11 +9,19 @@ const FIRST_WORDS: usize = 40;
 impl Desk {
     /// Every paper of the project with its address, its title and its first words.
     pub fn papers(&self) -> Result<String> {
+        let pinned = self.library.references(&self.reading)?.pinned;
+        let place = |path: &str| match pinned.iter().position(|p| p.as_deref() == Some(path)) {
+            Some(0) => "  (their main source)",
+            Some(1) => "  (their second paper)",
+            Some(_) => "  (their third paper)",
+            None => "",
+        };
         let line = |paper: &paperthread_core::Reading| match paper.text() {
             Ok(text) => {
                 let first: Vec<&str> = text.words.iter().take(FIRST_WORDS).map(|w| w.text.as_str()).collect();
                 let pages = counted(text.pages.len(), "page");
-                format!("{}  \"{}\"  {pages}\n   {}", paper.path(), paper.info.title, first.join(" "))
+                let place = place(&paper.path());
+                format!("{}  \"{}\"  {pages}{place}\n   {}", paper.path(), paper.info.title, first.join(" "))
             }
             Err(problem) => format!("{}  \"{}\"  cannot be read: {problem}", paper.path(), paper.info.title),
         };

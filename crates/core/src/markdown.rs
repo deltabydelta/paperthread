@@ -2,6 +2,7 @@
 use crate::ideas::Idea;
 use crate::notes::{Kind, Link, Note, Source, Verdict};
 use crate::reading::{Info, Shelf};
+use crate::remarks::Remarks;
 use crate::talk::{Message, Who};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -22,40 +23,70 @@ pub fn notes(info: &Info, notes: &[Note], sources: &[Source]) -> String {
         }
         for note in chosen {
             let _ = write!(out, "\n### {}: {}\n\n", note.id, note.heading);
-            if let Some(verdict) = note.verdict {
-                let words = match (verdict, info.shelf) {
-                    (Verdict::NotInPaper, Shelf::Projects) => "Not in the papers",
-                    _ => verdict.words(),
-                };
-                let _ = write!(out, "**{words}**\n\n");
-            }
-            for point in &note.points {
-                let own = match (point.outside, info.shelf) {
-                    (false, _) => "",
-                    (true, Shelf::Papers) => " (Added by the helper, not said in the paper.)",
-                    (true, Shelf::Projects) => " (Added by the helper, not said in the papers.)",
-                    (true, Shelf::Topics) => " (No source yet.)",
-                };
-                let _ = writeln!(out, "- {}{own}", point.text);
-                for link in &point.links {
-                    let other = link.paper().map_or(String::new(), |path| {
-                        format!("[[{path}/notes|{}]], ", path.rsplit('/').next().unwrap_or(path))
-                    });
-                    let _ = match link {
-                        Link::Quote { page, text, .. } => writeln!(out, "  - {other}page {page}: \"{text}\""),
-                        Link::Box { page, label, .. } => writeln!(out, "  - {other}page {page}: {label}"),
-                        Link::Source { id } => match sources.iter().find(|s| s.id == *id) {
-                            Some(s) => writeln!(out, "  - [{}]({})", s.title, s.url),
-                            None => writeln!(out, "  - {id}"),
-                        },
-                    };
-                }
-            }
-            for s in &note.searched {
-                let papers = if s.papers.is_empty() { String::new() } else { format!(" in {}", s.papers.join(", ")) };
-                let _ = writeln!(out, "- Searched for \"{}\": {} found{papers}", s.term, s.count);
-            }
+            checked(&mut out, note, info.shelf, sources);
         }
+    }
+    out
+}
+
+/// The verdict of a note, its points with their evidence, and the words that were searched.
+fn checked(out: &mut String, note: &Note, shelf: Shelf, sources: &[Source]) {
+    if let Some(verdict) = note.verdict {
+        let words = match (verdict, shelf) {
+            (Verdict::NotInPaper, Shelf::Projects) => "Not in the papers",
+            _ => verdict.words(),
+        };
+        let _ = write!(out, "**{words}**\n\n");
+    }
+    for point in &note.points {
+        let own = match (point.outside, shelf) {
+            (false, _) => "",
+            (true, Shelf::Papers) => " (Added by the helper, not said in the paper.)",
+            (true, Shelf::Projects) => " (Added by the helper, not said in the papers.)",
+            (true, Shelf::Topics) => " (No source yet.)",
+        };
+        let _ = writeln!(out, "- {}{own}", point.text);
+        for link in &point.links {
+            let other = link.paper().map_or(String::new(), |path| format!("{}, ", other_paper(path, "notes")));
+            let lost = if link.is_lost() { " (not in the new PDF)" } else { "" };
+            let _ = match link {
+                Link::Quote { page, text, .. } => writeln!(out, "  - {other}page {page}: \"{text}\"{lost}"),
+                Link::Box { page, label, .. } => writeln!(out, "  - {other}page {page}: {label}{lost}"),
+                Link::Source { id } => match sources.iter().find(|s| s.id == *id) {
+                    Some(s) => writeln!(out, "  - [{}]({})", s.title, s.url),
+                    None => writeln!(out, "  - {id}"),
+                },
+            };
+        }
+    }
+    for s in &note.searched {
+        let papers = if s.papers.is_empty() { String::new() } else { format!(" in {}", s.papers.join(", ")) };
+        let _ = writeln!(out, "- Searched for \"{}\": {} found{papers}", s.term, s.count);
+    }
+}
+
+fn other_paper(path: &str, page: &str) -> String {
+    format!("[[{path}/{page}|{}]]", path.rsplit('/').next().unwrap_or(path))
+}
+
+/// What the reader wrote on the pages of a paper, and the sentences that they linked.
+pub fn remarks(info: &Info, remarks: &Remarks) -> String {
+    let mut out = format!("# On the pages of {}\n", info.title);
+    for c in &remarks.comments {
+        let lost = if c.place.lost.is_some() { " (not in the new PDF)" } else { "" };
+        let _ = write!(out, "\n## {}, page {}{lost}\n\n> {}\n\n{}\n", c.id, c.place.page, c.place.text, c.words);
+        if let Some(answer) = &c.answer {
+            let _ = write!(out, "\n### Answer of {}\n\n", answer.by.as_deref().unwrap_or("the helper"));
+            checked(&mut out, answer, info.shelf, &[]);
+        }
+    }
+    if !remarks.bridges.is_empty() {
+        out.push_str("\n## Linked sentences\n\n");
+    }
+    for b in &remarks.bridges {
+        let other = b.to.paper.as_deref().map_or(String::new(), |path| format!("{}, ", other_paper(path, "remarks")));
+        let _ = writeln!(out, "- page {}: \"{}\"", b.from.page, b.from.text);
+        let _ = writeln!(out, "  - {other}page {}: \"{}\"", b.to.page, b.to.text);
     }
     out
 }
@@ -68,7 +99,8 @@ pub fn talk(messages: &[Message]) -> String {
             Who::Helper => m.by.as_deref().unwrap_or("Helper"),
         };
         let about = m.about.as_ref().map_or(String::new(), |p| format!("(about \"{}\") ", p.text));
-        let _ = write!(out, "\n**{who}** ({}): {about}{}\n", day_and_time(&m.at), m.text);
+        let shown = m.shown.as_ref().map_or(String::new(), |path| format!("(with {path} on the screen) "));
+        let _ = write!(out, "\n**{who}** ({}): {shown}{about}{}\n", day_and_time(&m.at), m.text);
     }
     if out.is_empty() { out } else { format!("\n## Conversation\n{out}") }
 }

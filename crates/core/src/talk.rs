@@ -1,5 +1,6 @@
 //! What the reader writes, what the helper answers, and whether a helper is there.
 use crate::error::{Error, Result, refuse};
+use crate::replace::Spot;
 use crate::store;
 use crate::text::Rect;
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,15 @@ pub struct Passage {
     pub page: usize,
     pub text: String,
     pub rects: Vec<Rect>,
+    /// The checksum of the PDF that had these words, when another one took its place that does not have them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lost: Option<String>,
+}
+
+impl Passage {
+    pub(crate) fn spot(&mut self) -> Spot<'_> {
+        Spot::Words { page: &mut self.page, rects: &mut self.rects, text: &mut self.text, lost: &mut self.lost }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -64,15 +74,31 @@ pub struct Message {
     pub upto: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<Passage>,
+    /// The paper that the reader had on the screen, such as papers/smith-2020. None: the one that is being read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<String>,
 }
 
 impl Message {
     fn new(from: Who, text: &str) -> Self {
-        Self { id: String::new(), from, by: None, text: text.into(), at: store::now(), upto: None, about: None }
+        Self {
+            id: String::new(),
+            from,
+            by: None,
+            text: text.into(),
+            at: store::now(),
+            upto: None,
+            about: None,
+            shown: None,
+        }
     }
 
     fn number(&self) -> usize {
         self.id[1..].parse().unwrap_or(0)
+    }
+
+    pub fn is_from_the_reader(&self) -> bool {
+        self.from == Who::Reader
     }
 }
 
@@ -168,6 +194,26 @@ impl Talk {
         }
     }
 
+    /// Hands over the places that the conversation is about. `chosen` says which papers count.
+    pub(crate) fn visit(&self, chosen: impl Fn(Option<&str>) -> bool, change: &mut dyn FnMut(Spot)) -> Result<()> {
+        let _lock = store::lock(&self.dir)?;
+        let (mut messages, mut any) = (self.read()?, false);
+        for about in messages.iter_mut().filter_map(|m| m.about.as_mut()).filter(|a| chosen(a.paper.as_deref())) {
+            change(about.spot());
+            any = true;
+        }
+        if !any {
+            return Ok(());
+        }
+        let path = self.dir.join("talk.jsonl");
+        let mut lines = String::new();
+        for message in &messages {
+            lines += &serde_json::to_string(message).map_err(|source| Error::Damaged { path: path.clone(), source })?;
+            lines.push('\n');
+        }
+        store::write(&path, lines.as_bytes())
+    }
+
     pub fn messages(&self) -> Result<Vec<Message>> {
         let _lock = store::lock(&self.dir)?;
         self.read()
@@ -224,13 +270,13 @@ impl Talk {
     }
 
     pub fn say(&self, text: &str) -> Result<Message> {
-        self.ask(text, None)
+        self.ask(text, None, None)
     }
 
-    /// The reader's words, about a place in a paper if they marked one.
-    pub fn ask(&self, text: &str, about: Option<Passage>) -> Result<Message> {
+    /// The reader's words, about a place in a paper if they marked one, and with the paper that they had on the screen.
+    pub fn ask(&self, text: &str, about: Option<Passage>, shown: Option<String>) -> Result<Message> {
         let _lock = store::lock(&self.dir)?;
-        self.append(Message { about, ..Message::new(Who::Reader, text) })
+        self.append(Message { about, shown, ..Message::new(Who::Reader, text) })
     }
 
     /// The reader goes on after they had finished.

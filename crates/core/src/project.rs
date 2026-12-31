@@ -35,7 +35,8 @@ impl Library {
             project.beside().is_ok_and(|held| papers.iter().any(|paper| held.contains(&paper.path())))
         };
         let mut projects = self.readings()?.into_iter().filter(|r| r.info.shelf == Shelf::Projects);
-        if let Some(project) = projects.find(|p| p.info.title == title && shares_a_paper(p)) {
+        let called = |p: &Reading| p.info.title == title || p.info.first_title.as_deref() == Some(title);
+        if let Some(project) = projects.find(|p| called(p) && shares_a_paper(p)) {
             project.put_all_beside(papers)?;
             return Ok(project);
         }

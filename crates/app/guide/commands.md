@@ -26,6 +26,7 @@ Run `wait` in the foreground, with the longest time limit that your tool allows 
 | `wait {ref} --seconds 590` | wait for their words |
 | `reply {ref}` | answer on the page |
 | `add {ref} [--reader-asked]`, `replace {ref} n3`, `remove {ref} n3` | add notes, correct one, remove one |
+| `answer {ref}` | answer their comments, below their words on the page |
 | `notes {ref}`, `check {ref}` | show notes, conversation and sources; compare every link with the PDF |
 | `search WORDS`, `source {ref}` | find books and papers; add them to a topic |
 | `papers {ref}`, `look {ref} WORDS` | only for a project: its papers; which of them have these words |

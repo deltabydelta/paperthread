@@ -148,8 +148,22 @@ fn a_helper_reads_the_papers_of_its_project_and_no_others() {
     assert_eq!(status, 200, "{answer}");
     assert!(host.tool("text", json!({"pages": "1", "paper": "papers/tubes"})).0.contains("We measured the flow"));
 
-    bench.say(&project, "Half the radius means sixteen times the resistance.");
-    assert!(host.tool("wait", json!({})).0.contains("sixteen"));
+    // the helper hears which paper the reader had on the screen
+    let words = "Half the radius means sixteen times the resistance.";
+    pages.done(&format!("/api/{project}/say"), json!({"text": words, "shown": "papers/jones-2021"}));
+    let heard = host.tool("wait", json!({})).0;
+    assert!(
+        heard.contains("[m1] was written with papers/jones-2021 on the screen") && heard.contains("sixteen"),
+        "{heard}"
+    );
+    assert!(host.tool("notes", json!({})).0.contains("(with papers/jones-2021 on the screen) Half the radius"));
+    let alone = "papers/jones-2021";
+    pages.done(&format!("/api/{alone}/say"), json!({"text": "I read this one.", "shown": alone}));
+    let heard = bench.ok(&["wait", alone, "--seconds", "5"], "");
+    assert!(
+        heard.contains("I read this one.") && !heard.contains("on the screen"),
+        "it is the paper they read: {heard}"
+    );
     let quote = json!({"text": "Halving the radius raised the resistance sixteen times", "paper": "papers/jones-2021"});
     let (text, refused) =
         host.tool("add", json!({"notes": [said_with(json!({"points": [{"text": "Yes.", "quotes": [quote]}]}))]}));

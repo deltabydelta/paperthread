@@ -2,6 +2,7 @@
 //! and what these actions answer tells the helper what to do next.
 mod project;
 mod references;
+mod remarks;
 
 use crate::registers;
 use paperthread_core::ideas::Answer;
@@ -40,6 +41,7 @@ impl Desk {
         let paper = if info.shelf == Shelf::Projects { "papers/smith-2020".into() } else { self.reading.path() };
         let papers = self.reading.papers().map_or(0, |papers| papers.len());
         text.replace("{how}", how)
+            .replace("{pages_part}", include_str!("../../guide/pages.md"))
             .replace("{checking}", include_str!("../../guide/checking.md"))
             .replace("{form}", include_str!("../../guide/form.md"))
             .replace("{mistakes}", include_str!("../../guide/mistakes.md"))
@@ -84,7 +86,7 @@ impl Desk {
         let folder = self.reading.dir.join(".pictures");
         store::make_folder(&folder)?;
         let out = folder.join(format!("page-{page}{}.png", if part.is_some() { "-box" } else { "" }));
-        pdf::picture(&self.reading.pdf(), page, part, &out)?;
+        pdf::picture(&self.reading.pdf(), page, part, &remarks::pen_on(&self.reading, page)?, &out)?;
         Ok(out)
     }
 
@@ -92,9 +94,16 @@ impl Desk {
         let mut out = String::new();
         match self.reading.talk().wait(limit)? {
             Heard::Words { messages, done } => {
+                let new = self.new_on_the_pages(messages.first().map_or("", |m| &m.id))?;
+                if !new.is_empty() {
+                    let _ = writeln!(out, "NEW ON THE PAGES, left there by the reader:\n{new}");
+                }
                 if !messages.is_empty() {
                     out += "THE READER WRITES:\n";
                     for m in &messages {
+                        if let Some(path) = &m.shown {
+                            let _ = writeln!(out, "[{}] was written with {path} on the screen", m.id);
+                        }
                         if let Some(p) = &m.about {
                             let place = p.paper.as_ref().map_or(String::new(), |path| format!(" of {path}"));
                             let _ = writeln!(
@@ -139,6 +148,13 @@ impl Desk {
         Ok(format!("REMOVED {id}"))
     }
 
+    /// Answers below comments of the reader.
+    pub fn answer(&self, answers: Value) -> Result<String> {
+        let Added { ids, warnings } = self.library.answer(&self.reading, answers)?;
+        let lines = ids.iter().map(|id| format!("ANSWERED {id}"));
+        Ok(lines.chain(warnings.iter().map(|w| format!("CHECK THIS: {w}"))).collect::<Vec<_>>().join("\n"))
+    }
+
     fn report(&self, added: &Added) -> Result<String> {
         let mut out = Vec::new();
         for note in self.reading.notes()?.iter().filter(|n| added.ids.contains(&n.id)) {
@@ -159,7 +175,7 @@ impl Desk {
         Ok(out.join("\n"))
     }
 
-    /// The notes, the sources, the conversation and the proposed ideas.
+    /// The notes, the sources, what the reader left on the pages, the conversation and the proposed ideas.
     pub fn notes(&self) -> Result<String> {
         self.notes_with(&self.reading.talk().messages()?)
     }
@@ -175,6 +191,10 @@ impl Desk {
         for s in &sources {
             let sure = if s.confirmed { "" } else { " (not confirmed)" };
             let _ = writeln!(out, "Source {}: {} <{}>{sure}", s.id, s.title, s.url);
+        }
+        let left = self.on_the_pages(None)?;
+        if !left.is_empty() {
+            let _ = write!(out, "\n## On the pages, left there by the reader\n\n{left}");
         }
         out += &markdown::talk(talk);
         for p in self.library.ideas().proposals(reading)? {

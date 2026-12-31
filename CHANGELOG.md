@@ -1,5 +1,78 @@
 # Changes
 
+## 0.9.0 (2026-12-30)
+
+- Settings, with a key for nearly everything. Click a key and press the one you want instead. If something else had it, the page says
+  so. The sign with the two sliders on the start page and beside a reading opens them, and so do Command and the comma.
+- New keys: Command and L links the marked words to another sentence, Command and J asks about them, Command and D takes the pen,
+  Command and 1 to 4 choose what the left side shows. The settings list them all, and the menus and buttons name their keys.
+- Answers below your comments. Ask in the conversation whether your comments are right. The helper checks them against the paper and
+  writes its answer on the page, right below each one: correct, partly correct or not correct, then why, with a link to the sentence.
+  Your words stay as they are. A × removes an answer, and undo brings it back.
+- Each comment shows its name, such as c2, like the notes do. When the helper writes c2 in the conversation, a click leads there.
+- "Highlights" in the bar takes the yellow marks of the notes off the pages and brings them back, so that they are not in the way of
+  your own comments. The links stay: a click on a fact still shows its sentence.
+- The text of the notes always fits its panel. A paper with a long name made the lines wider than the panel, and they were cut off.
+- When you give a paper another name, the notes show the new one at once.
+- One undo takes back the change of a comment. Before, it took two, because the change was saved twice.
+- The bar of the built in browser is seen whole. On the Mac the page covered its last line.
+- A link that you choose while the PDF is still opening stays chosen. Before, the first link of the same note took its place.
+- The button for Chrome and Brave now comes with the app. "Chrome and Brave" in the settings shows its folder and says what to do
+  with it.
+- Command and Enter saves a comment (Ctrl and Enter on Windows and Linux), and the button "Save" says so. Enter alone still saves, and
+  Shift and Enter begins a new line.
+- Esc cancels what is active, one thing at a time and the innermost first: a menu or a card, a link or a line of the pen while your hand
+  is still down, a drag that marks words, the question whether to remove something, marked words, the pen, a chosen link.
+- When you write Chinese or Japanese, an Esc that only gives up the word no longer throws the comment away.
+
+## 0.8.0 (2026-12-30)
+
+- A button for Chrome and Brave. Open a PDF in the browser, press the button, and it asks where the PDF should go: into a project
+  that you have, or into a new one. It works where you are logged in, and Paperthread does not have to be open.
+- A PDF from the browser gets the title that stands on its first page, and not a number such as "1412.6980".
+- The app tells Chrome and Brave at every start where it is, so that the button finds it.
+- The part that reads PDFs is now a fixed part of the Mac app. Before, the app unpacked it into a folder at the first start.
+
+## 0.7.2 (2026-12-30)
+
+- In a project with many papers, a click on a paper far down in the column no longer throws the list back to its beginning.
+
+## 0.7.1 (2026-12-29)
+
+- Undo and redo. Two arrows at the top, or Command and Z, and Shift, Command and Z. They work for comments, links and the pen.
+- A link can be removed in four ways: right click on a linked sentence, click its line, press "Remove" in the Comments list, or undo.
+  On the Mac the right click selected a word first, so "Remove this link" never came up.
+- Marking words is exact. The page now knows where each word is printed, so a drag marks what it goes over. Two clicks mark a word,
+  three mark a sentence, and a click with Shift marks on to there.
+- The column of papers keeps still. A click no longer moves the other rows or the buttons at the top. With two or three papers on
+  the screen, the papers that you click go into the same pane one after the other.
+- The panel of references has a × and can always be closed, also when the paper on the screen has no references.
+- "Import this PDF" in the built in browser works again for the next paper. It finds a PDF that a site shows inside its own page,
+  and when an import does not work it ends and says why.
+
+## 0.7.0 (2026-12-29)
+
+- Comments on the page. Mark words and press Command and I, or right click and choose "Leave a comment". The page opens below the line
+  and your words stand there. The helper reads them too. "Comments" on the left side lists them all.
+- Links between sentences. Mark words and pull the round knob beside them to a sentence in another paper. A line joins the two, and
+  a click on either one leads to the other.
+- Up to three papers on the screen, side by side, above each other, or one large and two small.
+- Main source, second and third paper: right click on a paper to give it one of these places. A button at the top brings you back
+  to them, exactly where you were reading, after links have led you away.
+- A pen. A line inside a paper is handwriting. A line from one paper to another links the two sentences. There is an eraser, and
+  Command and Z takes the last line back.
+- A column with all papers of the project on the right side, with "Papers" to show and hide it. "Hide notes" gives the whole window to
+  the papers.
+- "Replace with another PDF" in the right click menu of a paper. The paper keeps its place, its name, notes, comments and links, and
+  what you marked moves to the same words. The old PDF is kept, so you can take it back.
+- "Rename" in the right click menu of papers, projects and topics, on the start page and while you read.
+- Your PDFs are never changed. Comments, links and ink are saved beside the copy in your library.
+
+## 0.6.1 (2026-12-29)
+
+- The helper knows which paper you have on the screen and begins with it. Name other papers, or say "all papers", when you want it
+  to look further. It also looks further by itself when the paper on the screen does not have the answer.
+
 ## 0.6.0 (2026-12-29)
 
 - "Open a folder" makes one project of all PDFs in a folder and in the folders inside it. You can also drop the folder on the

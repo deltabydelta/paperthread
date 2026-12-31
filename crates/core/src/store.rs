@@ -70,6 +70,12 @@ pub fn now() -> String {
     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
 }
 
+/// Compares two times as [`now`] writes them, which can come from different time zones. Equal ones count as later.
+pub fn is_later(time: &str, than: &str) -> bool {
+    let read = |t: &str| chrono::DateTime::parse_from_rfc3339(t).ok();
+    read(time) >= read(than)
+}
+
 pub fn seconds() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }

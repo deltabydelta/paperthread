@@ -82,7 +82,7 @@ pub const PAGE_1: &[(i32, i32, &str)] = &[
     (50, 650, "The change in flow was -0.5 litres per minute at rest."),
     (50, 620, "This sentence is printed on two pages of the paper."),
     (50, 500, "Table 2 Pressures before and after"),
-    (50, 480, "Mean 43 55"),
+    (50, 480, "Mean 20 30"),
 ];
 pub const PAGE_2: &[(i32, i32, &str)] = &[
     (50, 700, "This sentence is printed on two pages of the paper."),

@@ -4,11 +4,13 @@ mod common;
 
 mod bench;
 mod commands;
+mod extension;
 mod guard;
 mod helpers;
 mod pages;
 mod projects;
 mod references;
+mod remarks;
 mod service;
 mod speech;
 mod tools;

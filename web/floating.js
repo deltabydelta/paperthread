@@ -1,5 +1,6 @@
 // A small sheet beside a place on the page: the card of a reference, a menu, a question.
 import { make } from "./common.js";
+import { onEscape } from "./escape.js";
 
 let shown = null;       // only one at a time
 
@@ -32,4 +33,4 @@ export function floating(className, closed = () => {}) {
 
 export const closeFloating = () => { const was = !!shown; shown?.close(); return was; };
 addEventListener("pointerdown", e => { if (shown && !e.target.closest(".floating")) shown.close(); }, true);
-addEventListener("keydown", e => { if (e.key === "Escape" && closeFloating()) e.stopImmediatePropagation(); }, true);
+onEscape("sheet", closeFloating);

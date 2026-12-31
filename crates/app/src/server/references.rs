@@ -83,6 +83,11 @@ enum Act {
     Apart {
         path: String,
     },
+    /// Gives a paper the place 1, 2 or 3 on the page, or with 0 none. The first place is the main source.
+    Pin {
+        path: String,
+        place: usize,
+    },
     /// Links marked words of the paper to an entry, or to a work that is in no list.
     Place {
         page: usize,
@@ -121,6 +126,7 @@ async fn change(State(site): In, Path((shelf, name, act)): Path<(String, String,
             Act::Stop => site.errands.stop(&reading.path()),
             Act::Beside { path } => reading.put_beside(&site.library.find(&path)?)?,
             Act::Apart { path } => reading.take_away(&site.library.find(&path)?)?,
+            Act::Pin { path, place } => reading.pin(&site.library.find(&path)?, place)?,
             Act::Place { page, rects, words, text } => reading.put_place(page, rects, &words, &text)?,
             Act::Search { words } => results = Some(registers::search(&words)?),
             Act::Visit { text, place, words } => {

@@ -64,6 +64,29 @@ fn the_web_can_be_searched_from_a_paper_and_from_the_start_page() {
 }
 
 #[test]
+fn the_reader_has_keys_of_their_own() {
+    let bench = Bench::new();
+    std::fs::create_dir_all(&bench.library).unwrap();
+    std::fs::write(bench.library.join("settings.json"), r#"{"search": "google"}"#).unwrap();
+    let pages = bench.pages();
+    let kept = || pages.json("/api/shortcuts");
+    assert_eq!(kept(), json!({}));
+    let own = json!({"link": "mod+k", "pen": ""});
+    assert_eq!(pages.done("/api/shortcuts", own.clone()), own);
+    assert_eq!(kept(), own);
+    let file = std::fs::read_to_string(bench.library.join("settings.json")).unwrap();
+    assert!(file.contains("google"), "the other settings stay: {file}");
+    let long = "x".repeat(41);
+    for wrong in [json!({"Link it": "mod+k"}), json!({"link": long}), json!({"link": 5}), json!(["link"])] {
+        assert_eq!(pages.post("/api/shortcuts", wrong.clone()).0, 400, "{wrong}");
+    }
+    assert_eq!(kept(), own);
+    // back to how it was at the beginning
+    assert_eq!(pages.done("/api/shortcuts", json!({})), json!({}));
+    assert!(!std::fs::read_to_string(bench.library.join("settings.json")).unwrap().contains("shortcuts"));
+}
+
+#[test]
 fn an_idea_travels_from_the_talk_to_the_map() {
     let bench = Bench::new();
     let paper = bench.paper();

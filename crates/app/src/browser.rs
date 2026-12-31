@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::window::WindowBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, WindowEvent};
@@ -19,7 +20,14 @@ use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Url, Webview, Webv
 const WINDOW: &str = "browser";
 const BAR: &str = "browser-bar";
 const SITE: &str = "browser-site";
+/// So much of the bar has to be seen, for its buttons and the line below them.
 const BAR_HEIGHT: f64 = 92.0;
+/// So long a page may take to read its own PDF, for example from a slow site.
+const READING: Duration = Duration::from_secs(90);
+/// So long after that the download may take to begin. A site can forbid it, and then nothing happens at all.
+const HANDING: Duration = Duration::from_secs(6);
+/// A page that is there answers in much less.
+const SILENT: Duration = Duration::from_secs(3);
 /// The name of the store in which the sites keep their cookies.
 const PROFILE: [u8; 16] = *b"paperthread-web1";
 
@@ -40,6 +48,10 @@ pub enum Act {
     Reload,
     Import,
     Close,
+    /// The bar says how much of its height can be seen.
+    Room {
+        height: f64,
+    },
 }
 
 /// What an imported PDF is for.
@@ -70,7 +82,8 @@ pub struct Seen {
     /// The PDF that can be imported from here: this page itself, or one that it names.
     pub pdf: Option<String>,
     pub loading: bool,
-    /// The PDF is being opened, to be imported as soon as it is shown. A site may ask the reader something first.
+    /// The PDF is being opened, to be imported as soon as it is shown. A site may ask the reader something first, so this can
+    /// take long, and the reader can always press the button again.
     pub opening: bool,
     pub importing: bool,
     /// The words that the PDF is wanted for.
@@ -78,6 +91,8 @@ pub struct Seen {
     /// The paper of the library that came of it, such as papers/smith-2020.
     pub imported: Option<String>,
     pub problem: Option<String>,
+    /// How much of the height of the bar can be seen.
+    pub bar: f64,
 }
 
 #[derive(Default)]
@@ -86,10 +101,47 @@ struct State {
     seen: Seen,
     /// The page itself is a PDF, so it can be saved from here.
     is_pdf: bool,
-    /// Where the download goes that is under way.
-    file: Option<PathBuf>,
+    /// The downloads that are under way.
+    files: Vec<Caught>,
+    /// When the page was asked to hand over its PDF, and when it had done so. Nothing else says that it does not work.
+    asked: Option<Instant>,
+    handed: Option<Instant>,
+    /// When the page was there. One that says nothing about itself after that lets no program look at it.
+    loaded: Option<Instant>,
+    /// The addresses that this import has opened already, so that two pages cannot send it round in a circle.
+    tried: Vec<Url>,
+    /// So much of the bar lies below the title of the window. macOS lays the title over the view, except in full screen.
+    covered: f64,
+}
+
+/// A file on its way from the site.
+struct Caught {
+    from: Url,
+    file: PathBuf,
     /// The name that the site gave it.
     name: String,
+}
+
+impl State {
+    /// The reader has gone on to another page: what was said about the last one is over. A download goes on by itself.
+    fn turn_page(&mut self) {
+        (self.seen.imported, self.seen.problem) = (None, None);
+        (self.asked, self.handed) = (None, None);
+        self.seen.importing = !self.files.is_empty();
+    }
+
+    /// The reader goes somewhere by hand, so no PDF is waited for any more.
+    fn give_up(&mut self) {
+        self.seen.opening = false;
+        self.tried.clear();
+        self.turn_page();
+    }
+
+    /// Has the page had long enough to hand over its PDF?
+    fn is_late(&self) -> bool {
+        let over = |since: Option<Instant>, time| since.is_some_and(|s| s.elapsed() > time);
+        self.seen.importing && self.files.is_empty() && (over(self.asked, READING) || over(self.handed, HANDING))
+    }
 }
 
 /// What the page in the view says about itself.
@@ -99,18 +151,16 @@ struct Look {
     kind: String,
     url: String,
     title: String,
+    /// The address of a PDF that the page names.
     pdf: String,
+    /// The PDF that the page shows inside itself.
+    framed: String,
+    /// The page has handed over its PDF, as far as it knows.
+    handed: bool,
 }
 
-/// Sites for scholars name the title and the PDF of a paper in the head of its page.
-const LOOK: &str = r#"(() => { try {
-  const named = name => document.querySelector(`meta[name="${name}"]`)?.content ?? "";
-  const whole = address => address ? new URL(address, location.href).href : "";
-  const shown = [...document.querySelectorAll("iframe[src], embed[src], object[data]")].map(e => e.src || e.data)
-    .find(address => /\.pdf($|[?#])/i.test(address));
-  return { kind: document.contentType, url: location.href, title: named("citation_title") || document.title,
-           pdf: whole(named("citation_pdf_url") || shown) };
-} catch { return {}; } })()"#;
+/// The extension for Chrome and Brave looks at its page in the same way.
+const LOOK: &str = concat!("({...", include_str!("../../../extension/find.js"), ", handed: !!window.__handed})");
 
 /// Saves the PDF that is shown. The page fetches it itself, from its cache where it can: a download that the system makes
 /// comes without the cookies of the login (WebKit, tried on 2026-12-26), and the site would answer with its login page.
@@ -126,6 +176,7 @@ const SAVE: &str = r#"(async () => {
   document.documentElement.append(a);
   a.click();
   a.remove();
+  window.__handed = true;
 })()"#;
 
 #[derive(Clone)]
@@ -152,8 +203,10 @@ impl Browser {
     /// Opens a page, and remembers what a PDF from there is for.
     pub fn visit(&self, url: Url, wanted: &str, aim: Aim) -> Result<()> {
         let search = search_in(&self.library)?;
-        *self.held() =
-            State { aim, seen: Seen { wanted: wanted.to_owned(), search, ..Seen::default() }, ..State::default() };
+        let mut state = self.held();
+        let seen = Seen { wanted: wanted.to_owned(), search, bar: state.seen.bar, ..Seen::default() };
+        *state = State { aim, seen, covered: state.covered, ..State::default() };
+        drop(state);
         let failed = |e: tauri::Error| Error::Refused(format!("The browser window did not open: {e}"));
         match self.site() {
             Some(site) => site.navigate(url).map_err(failed)?,
@@ -172,8 +225,9 @@ impl Browser {
         let Some(site) = self.site() else { return refuse("The browser window is closed") };
         match act {
             Act::Go { to } => {
-                let search = self.held().seen.search;
-                drop(site.navigate(address_of(&to, search)?));
+                let to = address_of(&to, self.held().seen.search)?;
+                self.held().give_up();
+                drop(site.navigate(to));
             }
             Act::Search { with } => {
                 let root = &self.library.root;
@@ -187,11 +241,14 @@ impl Browser {
                     drop(site.navigate(url));
                 }
             }
-            Act::Back => drop(site.eval("history.back()")),
-            Act::Forward => drop(site.eval("history.forward()")),
+            Act::Back | Act::Forward => {
+                self.held().give_up();
+                drop(site.eval(if matches!(act, Act::Back) { "history.back()" } else { "history.forward()" }));
+            }
             Act::Reload => drop(site.reload()),
             Act::Import => self.import(&site),
             Act::Close => self.close(),
+            Act::Room { height } => self.make_room(height),
         }
         Ok(self.look())
     }
@@ -216,46 +273,77 @@ impl Browser {
     fn hear(&self, look: Look) {
         let mut state = self.held();
         if look.url.is_empty() {
+            if state.loaded.is_some_and(|since| since.elapsed() > SILENT) && state.seen.problem.is_none() {
+                drop(state);
+                self.end(refuse(CLOSED));
+            }
             return;
         }
+        if state.seen.url != look.url {
+            state.turn_page(); // also where a site changes its pages without loading them
+        }
         state.is_pdf = look.kind == "application/pdf";
-        state.seen.pdf = if state.is_pdf { Some(look.url.clone()) } else { Some(look.pdf).filter(|p| !p.is_empty()) };
+        // a page that names itself as the PDF is one of the site's own around it
+        let named = Some(look.pdf).filter(|pdf| !pdf.is_empty() && *pdf != look.url);
+        let framed = Some(look.framed).filter(|pdf| !pdf.is_empty());
+        state.seen.pdf = if state.is_pdf { Some(look.url.clone()) } else { framed.clone().or(named) };
         // the title of a PDF is often only its file name; the page before it knew better
-        if !state.is_pdf && !look.title.is_empty() {
+        if !state.is_pdf && !look.title.is_empty() && !state.seen.opening {
             state.seen.title = look.title;
         }
         state.seen.url = look.url;
-        if state.is_pdf && state.seen.opening {
-            (state.seen.opening, state.seen.importing) = (false, true);
+        if look.handed && state.seen.importing {
+            state.handed.get_or_insert_with(Instant::now);
+        }
+        if state.is_late() {
+            drop(state);
+            return self.end(refuse(NO_FILE));
+        }
+        if !state.seen.opening || state.seen.importing {
+            return;
+        }
+        let inside = framed.and_then(|pdf| pdf.parse::<Url>().ok()).filter(|url| !state.tried.contains(url));
+        if state.is_pdf || inside.is_some() {
             drop(state);
             if let Some(site) = self.site() {
-                let _ = site.eval(SAVE);
+                self.import(&site);
             }
         }
     }
 
+    /// Takes the PDF that is shown, or opens the one that the page names first.
     fn import(&self, site: &Webview) {
         let mut state = self.held();
-        let (to, is_pdf) = (state.seen.pdf.clone().and_then(|pdf| pdf.parse().ok()), state.is_pdf);
-        (state.seen.importing, state.seen.opening) = (is_pdf, !is_pdf);
-        (state.seen.problem, state.seen.imported) = (None, None);
-        drop(state);
-        let _ = match to {
-            _ if is_pdf => site.eval(SAVE),
-            Some(url) => site.navigate(url),
-            None => {
-                self.end(refuse("There is no PDF on this page"));
-                Ok(())
-            }
-        };
+        let to = state.seen.pdf.clone().and_then(|pdf| pdf.parse::<Url>().ok());
+        state.turn_page();
+        if state.is_pdf {
+            (state.seen.importing, state.seen.opening, state.asked) = (true, false, Some(Instant::now()));
+            drop(state);
+            drop(site.eval(SAVE));
+        } else if let Some(url) = to {
+            state.seen.opening = true;
+            state.tried.push(url.clone());
+            drop(state);
+            drop(site.navigate(url));
+        } else {
+            drop(state);
+            self.end(refuse("There is no PDF on this page"));
+        }
     }
 
     /// The end of an import, good or bad.
     fn end(&self, result: Result<Reading>) {
         let mut state = self.held();
-        (state.seen.importing, state.seen.opening, state.file) = (false, false, None);
+        (state.seen.importing, state.seen.opening) = (!state.files.is_empty(), false);
+        (state.asked, state.handed) = (None, None);
+        state.tried.clear();
         match result {
-            Ok(paper) => state.seen.imported = Some(paper.path()),
+            Ok(paper) => {
+                state.seen.imported = Some(paper.path());
+                // the next PDF from this window is another paper: it is not what the first one was wanted for
+                state.aim = Aim { citing: state.aim.citing.take(), ..Aim::default() };
+                state.seen.wanted.clear();
+            }
             Err(problem) => state.seen.problem = Some(problem.to_string()),
         }
     }
@@ -263,7 +351,7 @@ impl Browser {
     /// A file from the site, asked for by the import or by a button of the site itself.
     fn download(&self, event: DownloadEvent) -> bool {
         match event {
-            DownloadEvent::Requested { destination, .. } => {
+            DownloadEvent::Requested { destination, url } => {
                 static COUNT: AtomicU32 = AtomicU32::new(0);
                 let name = destination.file_name().unwrap_or_default().to_string_lossy().into_owned();
                 let count = COUNT.fetch_add(1, Ordering::Relaxed);
@@ -271,18 +359,19 @@ impl Browser {
                 let _ = std::fs::remove_file(&file); // the system writes over nothing
                 destination.clone_from(&file);
                 let mut state = self.held();
-                (state.file, state.name) = (Some(file), name);
+                state.files.push(Caught { from: url, file, name });
                 (state.seen.importing, state.seen.opening) = (true, false);
                 state.seen.problem = None;
             }
-            DownloadEvent::Finished { success, .. } => {
-                let (own, file) = (self.clone(), self.held().file.clone());
+            DownloadEvent::Finished { success, url, .. } => {
+                let (caught, aim, title) = {
+                    let mut state = self.held();
+                    let Some(at) = state.files.iter().position(|c| c.from == url) else { return true };
+                    (state.files.remove(at), state.aim.clone(), state.seen.title.clone())
+                };
+                let own = self.clone();
                 std::thread::spawn(move || {
-                    let Some(file) = file else { return };
-                    let (aim, title, name) = {
-                        let state = own.held();
-                        (state.aim.clone(), state.seen.title.clone(), state.name.clone())
-                    };
+                    let Caught { file, name, .. } = caught;
                     let done = if success { take(&own.library, &aim, &title, &name, &file) } else { refuse(NO_FILE) };
                     let _ = std::fs::remove_file(&file);
                     own.end(done);
@@ -306,7 +395,7 @@ impl Browser {
         let bar = self.address.url("/web/browser.html");
         let bar = WebviewBuilder::new(BAR, WebviewUrl::External(bar.parse().map_err(tauri::Error::InvalidUrl)?));
         let (own, port) = (self.clone(), self.address.port);
-        let (loads, opens, app) = (self.clone(), self.app.clone(), self.app.clone());
+        let (loads, opens) = (self.clone(), self.app.clone());
         let site = WebviewBuilder::new(SITE, WebviewUrl::External(url))
             .profile_identifier(PROFILE)
             .on_navigation(move |url| !is_ours(url.as_str(), port))
@@ -321,7 +410,9 @@ impl Browser {
                 let loading = load.event() == PageLoadEvent::Started;
                 let mut state = loads.held();
                 state.seen.loading = loading;
+                state.loaded = (!loading).then(Instant::now);
                 if loading {
+                    state.turn_page();
                     (state.seen.url, state.seen.pdf, state.is_pdf) = (load.url().to_string(), None, false);
                 }
                 drop(state);
@@ -331,30 +422,48 @@ impl Browser {
         let everywhere = LogicalSize::new(1180.0, 860.0);
         window.add_child(bar, LogicalPosition::new(0.0, 0.0), everywhere)?;
         window.add_child(site, LogicalPosition::new(0.0, BAR_HEIGHT), everywhere)?;
-        arrange(&app);
+        self.arrange();
+        let own = self.clone();
         window.on_window_event(move |event| {
             if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = event {
-                arrange(&app);
+                own.arrange();
             }
         });
         Ok(())
     }
-}
 
-/// The bar keeps its height, the site gets the rest.
-fn arrange(app: &AppHandle) {
-    let Some(window) = app.get_window(WINDOW) else { return };
-    let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else { return };
-    let size = size.to_logical::<f64>(scale);
-    if let Some(bar) = app.get_webview(BAR) {
-        let _ = bar.set_size(LogicalSize::new(size.width, BAR_HEIGHT));
+    /// The bar gets as much more as the title of the window covers, so that the reader sees all of it.
+    fn make_room(&self, height: f64) {
+        let mut state = self.held();
+        state.seen.bar = height;
+        let covered = (BAR_HEIGHT + state.covered - height).clamp(0.0, BAR_HEIGHT);
+        if (covered - state.covered).abs() < 1.0 {
+            return;
+        }
+        state.covered = covered;
+        drop(state);
+        self.arrange();
     }
-    if let Some(site) = app.get_webview(SITE) {
-        let _ = site.set_size(LogicalSize::new(size.width, (size.height - BAR_HEIGHT).max(1.0)));
+
+    /// The bar keeps its height, the site gets the rest.
+    fn arrange(&self) {
+        let Some(window) = self.app.get_window(WINDOW) else { return };
+        let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else { return };
+        let (size, edge) = (size.to_logical::<f64>(scale), BAR_HEIGHT + self.held().covered);
+        for (name, top, height) in [(BAR, 0.0, edge), (SITE, edge, (size.height - edge).max(1.0))] {
+            if let Some(view) = self.app.get_webview(name) {
+                let (position, size) =
+                    (LogicalPosition::new(0.0, top).into(), LogicalSize::new(size.width, height).into());
+                let _ = view.set_bounds(tauri::Rect { position, size });
+            }
+        }
     }
 }
 
 const NO_FILE: &str = "The site did not hand over the PDF. Try its own download button: the file is caught here too";
+
+const CLOSED: &str = "This site lets no program read this page. If it shows the PDF, download it in your usual browser \
+                      and add it here with + Add";
 
 /// The search that the reader has chosen.
 pub fn search_in(library: &Library) -> Result<Search> {

@@ -53,7 +53,10 @@ const PROJECT = { said: "A lid always beats a thick wall. Both papers tested tea
       { text: "In wind Sample 2026 found them almost equal.", quotes: [
         { text: "In wind the thick wall slowed it by 31 percent and the lid by 29 percent", paper: "papers/sample-2026" }] }] },
     { kind: "said", heading: "Both papers tested tea.", verdict: "wrong", points: [
-      { text: "Sample 2026 tested coffee and says so.", quotes: [{ text: "We did not test tea, which has less oil on its surface than coffee", paper: "papers/sample-2026" }] }] }] } };
+      { text: "Sample 2026 tested coffee and says so.", quotes: [{ text: "We did not test tea, which has less oil on its surface than coffee", paper: "papers/sample-2026" }] }] }] },
+  answer: { comment: "c1", paper: "papers/sample-2026", verdict: "partly", points: [
+    { text: "The wall counts more in wind. But the lid still slowed the cooling by 29 percent.", quotes: [
+      { text: "In wind the thick wall slowed it by 31 percent and the lid by 29 percent", paper: "papers/sample-2026" }] }] } };
 
 const page = await browser(home);
 let server, helper;
@@ -190,6 +193,7 @@ try {
   await print("second.html", "Sample 2026.pdf");
   const project = run(["open", folder, "--no-window"]);
   run(["say", project], PROJECT.said);
+  run(["wait", project, "--seconds", "1"]);
   run(["add", project], PROJECT.notes);
   run(["reply", project], PROJECT.reply);
   await page.go(`${base}/read/${project}`);
@@ -198,6 +202,30 @@ try {
   await page.until("the sentence of the second paper", `document.querySelector(".tab.on").innerText.startsWith("Sample") && document.querySelector(".marks .on")`);
   await sleep(1500);
   writeFileSync(join(out, "project.png"), await page.look());
+
+  // Both papers side by side, with a link between two sentences, and a comment with the answer below it
+  await page.click("#papers");
+  await page.until("the column of papers", `document.querySelectorAll(".row").length === 2`);
+  await page.js(`[...document.querySelectorAll(".row")].find(r => r.innerText.includes("Example 2025")).querySelector(".beside").click()`);
+  await page.click("#papers");
+  await page.click("#alone");
+  await page.until("two papers", `document.querySelectorAll(".pane").length === 2 && [...document.querySelectorAll(".pane")].every(p => p.querySelectorAll(".textLayer span").length > 20)`);
+  await page.js(`document.querySelectorAll(".pane .scroller").forEach(s => { s.scrollTop = 0; })`);
+  await sleep(1500);
+  await page.js(`
+    const { change } = await import("/web/remarks/state.js");
+    const passage = async (paper, words) => {
+      const span = [...document.querySelectorAll(".textLayer span")].find(s => !s.children.length && s.textContent.includes(words)), page = span.closest(".page"), a = span.getBoundingClientRect(), b = page.getBoundingClientRect();
+      const { sentence } = await change("sentence", { paper, page: Number(page.dataset.pageNumber), x: (a.left + a.width / 2 - b.left) / b.width, y: (a.top + a.height / 2 - b.top) / b.height });
+      return { paper, page: sentence.page, rects: sentence.rects, text: sentence.text };
+    };
+    const lid = await passage("papers/example-2025", "by 46 percent"), still = await passage("papers/sample-2026", "by 44 percent"), wind = await passage("papers/sample-2026", "by 31 percent");
+    await change("bridge", { from: lid, to: still });
+    await change("comment", { about: wind, words: "In wind only the wall counts. The lid does nothing." })`);
+  run(["answer", project], PROJECT.answer);
+  await page.until("the line and the comment", `document.querySelectorAll("#bridges path").length === 1 && document.querySelector(".pane .remark .answer")`);
+  await sleep(2500);
+  writeFileSync(join(out, "together.png"), await page.look());
   if (page.errors.length) throw new Error(page.errors.join("\n"));
 
   // The lines below the window, as pictures
