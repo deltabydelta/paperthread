@@ -1,5 +1,5 @@
 //! What the reader leaves on the pages of a paper: comments in their own words, bridges from one sentence to another, also
-//! of another paper, and what they wrote by hand.
+//! of another paper, and the plain marks of the edit mode: lines of the pen, highlighted words and typed words.
 //!
 //! All of it lies beside the PDF, which is never changed. It belongs to the paper and not to the reading that it was made
 //! in, so every project that holds the paper shows it.
@@ -55,11 +55,45 @@ pub struct Remarks {
     pub bridges: Vec<Bridge>,
 }
 
-/// One line of the pen, in fractions of the width and height of its page.
+/// One thing that the reader put on a page in the edit mode. Its places are fractions of the width and height of the page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stroke {
     pub page: usize,
-    pub points: Vec<[f32; 2]>,
+    #[serde(flatten)]
+    pub drawn: Drawn,
+    /// None: the color that the pen has at first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
+}
+
+/// The kinds are told apart by the names of their parts, so the line, whose part the typed words have too, comes last.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Drawn {
+    /// Words of the paper under the highlighter.
+    Words { text: String, rects: Vec<Rect> },
+    /// Words that the reader typed. The one point is their upper left corner.
+    Typed { typed: String, points: Vec<[f32; 2]> },
+    /// A line of the pen.
+    Line { points: Vec<[f32; 2]> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Color {
+    Black,
+    Blue,
+    Red,
+    Green,
+    Orange,
+    Pink,
+    Violet,
+}
+
+impl Stroke {
+    pub fn line(page: usize, points: Vec<[f32; 2]>) -> Self {
+        Self { page, drawn: Drawn::Line { points }, color: None }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -166,15 +200,17 @@ impl Reading {
 
     /// The page for people. It is only written when there ever was something to write.
     pub(crate) fn write_remarks(&self, remarks: &Remarks) -> Result<()> {
-        if remarks.made == [0, 0] {
+        let (file, ink) = (self.dir.join("remarks.md"), self.ink()?);
+        let has_words = ink.iter().any(|i| !matches!(i.stroke.drawn, Drawn::Line { .. }));
+        if remarks.made == [0, 0] && !has_words && !file.exists() {
             return Ok(());
         }
-        store::write(&self.dir.join("remarks.md"), markdown::remarks(&self.info, remarks).as_bytes())
+        store::write(&file, markdown::remarks(&self.info, remarks, &ink).as_bytes())
     }
 
     /// Returns the name of the new comment.
     pub fn comment(&self, place: Passage, words: &str) -> Result<String> {
-        let words = comment_words(words)?;
+        let words = own_words(words)?;
         self.change_remarks(|remarks| {
             self.check_place(place.page, &place.rects, &place.text)?;
             remarks.made[0] += 1;
@@ -187,7 +223,7 @@ impl Reading {
 
     /// Returns the words that the comment had.
     pub fn reword(&self, id: &str, words: &str) -> Result<String> {
-        let words = comment_words(words)?;
+        let words = own_words(words)?;
         self.change_remarks(|remarks| match remarks.comments.iter_mut().find(|c| c.id == id) {
             Some(comment) => {
                 comment.at = store::now();
@@ -259,18 +295,18 @@ impl Reading {
         if strokes.is_empty() {
             return Ok(());
         }
-        let _lock = store::lock(&self.dir)?;
-        let mut ink = self.load_ink()?;
-        let known = |s: &Inked| !(1..=ink.made).contains(&s.id) || ink.strokes.iter().any(|k| k.id == s.id);
-        if let Some(stroke) = strokes.iter().find(|s| known(s)) {
-            return refuse(format!("The line {} cannot come back", stroke.id));
-        }
-        ink.strokes.extend(strokes);
-        ink.strokes.sort_by_key(|s| s.id);
-        store::write_json(&self.dir.join(INK), &ink)
+        self.change_ink(|ink| {
+            let known = |s: &Inked| !(1..=ink.made).contains(&s.id) || ink.strokes.iter().any(|k| k.id == s.id);
+            if let Some(stroke) = strokes.iter().find(|s| known(s)) {
+                return refuse(format!("The line {} cannot come back", stroke.id));
+            }
+            ink.strokes.extend(strokes);
+            ink.strokes.sort_by_key(|s| s.id);
+            Ok(())
+        })
     }
 
-    // -------------------------------------------------------------------------- the pen
+    // -------------------------------------------------------------------------- the edit mode
 
     fn load_ink(&self) -> Result<Ink> {
         Ok(store::read_json(&self.dir.join(INK))?.unwrap_or_default())
@@ -281,39 +317,64 @@ impl Reading {
     }
 
     /// Adds strokes and returns their numbers.
-    pub fn write(&self, strokes: Vec<Stroke>) -> Result<Vec<usize>> {
+    pub fn write(&self, mut strokes: Vec<Stroke>) -> Result<Vec<usize>> {
         if self.info.shelf != Shelf::Papers {
             return refuse("Only the pages of a paper can be written on");
         }
         let pages = self.text()?.pages.len();
-        let on_page = |s: &Stroke| {
-            (1..=pages).contains(&s.page)
-                && (1..=MOST_POINTS).contains(&s.points.len())
-                && s.points.iter().flatten().all(|v| (0.0..=1.0).contains(v))
+        let on_page = |page: usize, points: &mut Vec<[f32; 2]>, most: usize| {
+            let good = (1..=pages).contains(&page)
+                && (1..=most).contains(&points.len())
+                && points.iter().flatten().all(|v| (0.0..=1.0).contains(v));
+            points.iter_mut().flatten().for_each(|v| *v = (*v * 1e4).round() / 1e4);
+            if good { Ok(()) } else { refuse("This is not on a page") }
         };
-        if !strokes.iter().all(on_page) {
-            return refuse("This line is not on a page");
+        for Stroke { page, drawn, .. } in &mut strokes {
+            match drawn {
+                Drawn::Words { text, rects } => self.check_place(*page, rects, text)?,
+                Drawn::Typed { typed, points } => {
+                    *typed = own_words(typed)?;
+                    on_page(*page, points, 1)?;
+                }
+                Drawn::Line { points } => on_page(*page, points, MOST_POINTS)?,
+            }
         }
+        self.change_ink(|ink| {
+            let first = ink.made + 1;
+            ink.made += strokes.len();
+            let new = (first..).zip(strokes).map(|(id, stroke)| Inked { id, at: store::now(), stroke, lost: None });
+            ink.strokes.extend(new);
+            Ok((first..=ink.made).collect())
+        })
+    }
+
+    /// Changes words that the reader typed, and returns those that stood there.
+    pub fn retype(&self, id: usize, words: &str) -> Result<String> {
+        let words = own_words(words)?;
+        self.change_ink(|ink| {
+            let there = ink.strokes.iter_mut().find(|s| s.id == id);
+            let Some(Inked { at, stroke: Stroke { drawn: Drawn::Typed { typed, .. }, .. }, .. }) = there else {
+                return refuse(format!("There are no typed words with the number {id}"));
+            };
+            *at = store::now();
+            Ok(std::mem::replace(typed, words))
+        })
+    }
+
+    fn change_ink<T>(&self, change: impl FnOnce(&mut Ink) -> Result<T>) -> Result<T> {
         let _lock = store::lock(&self.dir)?;
         let mut ink = self.load_ink()?;
-        let short = |v: f32| (v * 1e4).round() / 1e4;
-        let mut ids = Vec::new();
-        for Stroke { page, points } in strokes {
-            ink.made += 1;
-            ids.push(ink.made);
-            let points = points.into_iter().map(|[x, y]| [short(x), short(y)]).collect();
-            ink.strokes.push(Inked { id: ink.made, at: store::now(), stroke: Stroke { page, points }, lost: None });
-        }
+        let done = change(&mut ink)?;
         store::write_json(&self.dir.join(INK), &ink)?;
-        Ok(ids)
+        self.write_remarks(&self.remarks()?)?;
+        Ok(done)
     }
 
     pub fn erase(&self, ids: &[usize]) -> Result<Taken> {
-        let _lock = store::lock(&self.dir)?;
-        let mut ink = self.load_ink()?;
-        let strokes = ink.strokes.extract_if(.., |s| ids.contains(&s.id)).collect();
-        store::write_json(&self.dir.join(INK), &ink)?;
-        Ok(Taken { pdf: self.checksum(), strokes, ..Taken::default() })
+        self.change_ink(|ink| {
+            let strokes = ink.strokes.extract_if(.., |s| ids.contains(&s.id)).collect();
+            Ok(Taken { pdf: self.checksum(), strokes, ..Taken::default() })
+        })
     }
 
     /// Hands over the places of comments, sentences and lines on the pages of the chosen papers.
@@ -346,9 +407,14 @@ impl Reading {
         let mut ink = self.load_ink()?;
         if !ink.strokes.is_empty() && chosen(None) {
             for Inked { stroke, lost, .. } in &mut ink.strokes {
-                change(Spot::Line { page: &mut stroke.page, points: &mut stroke.points, lost });
+                let page = &mut stroke.page;
+                change(match &mut stroke.drawn {
+                    Drawn::Words { text, rects } => Spot::Words { page, rects, text, lost },
+                    Drawn::Typed { points, .. } | Drawn::Line { points } => Spot::Line { page, points, lost },
+                });
             }
             store::write_json(&self.dir.join(INK), &ink)?;
+            self.write_remarks(&remarks)?;
         }
         Ok(())
     }
@@ -389,13 +455,13 @@ fn answer_in<'a>(
     Ok((paper, note))
 }
 
-fn comment_words(words: &str) -> Result<String> {
+fn own_words(words: &str) -> Result<String> {
     let words = words.trim();
     if words.is_empty() {
-        return refuse("The comment has no words");
+        return refuse("There are no words in it");
     }
     if words.len() > MOST_LETTERS {
-        return refuse("The comment is too long");
+        return refuse("This is too long");
     }
     Ok(words.to_owned())
 }

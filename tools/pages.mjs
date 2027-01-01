@@ -402,6 +402,28 @@ await trial(async ({ page, run, check, home, library, folderOf, base, mouse, pre
   await page.until("the link on the words", `document.querySelectorAll(".marks .cite").length === 3`);
   await page.js(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
   check("Escape closes the card", await page.js(`return document.querySelector(".card").hidden`));
+  // the dictionary, which needs no model
+  const inCard = words => `document.querySelector(".meaning:not([hidden])")?.innerText.includes(${JSON.stringify(words)})`;
+  await ask("nobody has compared them");
+  await choose("Explain these words");
+  await page.until("what the words mean", inCard("examine and note the similarities or differences"));
+  check("each word has its meaning, the word of a form and Chinese", await page.js(`const all = [...document.querySelectorAll(".meaning article")];
+    return all.map(a => a.querySelector("h3").firstChild.textContent.trim()).join() === "nobody,compared,compare" || all.map(a => a.querySelector("h3").firstChild.textContent.trim()).join() === "nobody,compare"`));
+  check("and the Chinese beside it", await page.js(`return document.querySelector(".meaning [lang=zh]").textContent.includes("人") && ${inCard("比较")}`));
+  await page.picture("13-dictionary");
+  await page.js(`[...document.querySelectorAll(".meaning button")].find(b => b.textContent === "Hide the Chinese").click()`);
+  check("a reader without Chinese hides it", await page.js(`return !document.querySelector(".meaning [lang=zh]") && !!document.querySelector(".meaning article")`));
+  await type("Escape");
+  await ask("PULSE method");
+  await choose("Explain these words");
+  await page.until("the meaning of method", inCard("a way of doing something"));
+  check("and it stays hidden", await page.js(`return !document.querySelector(".meaning [lang=zh]")`));
+  await page.js(`[...document.querySelectorAll(".meaning button")].find(b => b.textContent === "Show Chinese").click()`);
+  check("until it is wanted again", await page.js(`return ${inCard("方法")}`));
+  await page.js(`[...document.querySelectorAll(".meaning button")].find(b => b.textContent.startsWith("Ask ")).click()`);
+  check("what the dictionary cannot say is a question to the model", await page.js(`return document.querySelector(".meaning").hidden && document.querySelector(".question blockquote").textContent === "PULSE method"`));
+  await type("Escape");
+
   await turnTo("Notes");
   await ask("nobody has compared them");
   await choose("Ask");
@@ -586,12 +608,6 @@ await trial(async ({ page, run, check, home, library, folderOf, base, mouse, pre
   await page.click(".settings .all-back");
   await sleep(150);
   check("all keys can go back", await shows(FIND, "F") && await page.js(`return !document.querySelector(".key-row .first")`));
-  // the button for Chrome and Brave
-  await page.click('.settings [value="browser"]');
-  await page.click("#extension-folder");
-  await page.until("the folder of the extension", `!document.querySelector("#extension-where").hidden`);
-  check("the settings show where the extension for the browser is", await page.js(`return document.querySelector("#extension-where").textContent.includes("/extension")`));
-  await page.picture("28-extension");
   await page.click(".settings .close");
 
   await page.click("#topic");

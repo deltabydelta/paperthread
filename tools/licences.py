@@ -41,6 +41,9 @@ def main():
     users[(ROOT / "web/vendor/pdfjs/LICENSE").read_text(errors="replace").strip()].append("PDF.js, which shows the PDF")
     users[(ROOT / "third_party/whisper/LICENSE-whisper").read_text(errors="replace").strip()].append("Whisper, the speech model")
     users[(ROOT / "third_party/whisper/LICENSE-silero").read_text(errors="replace").strip()].append("Silero VAD, which notices silence")
+    dictionary = ROOT / "third_party/dictionary"
+    users[(dictionary / "LICENSE-wordnet").read_text().strip()].append("Open English WordNet, the English of the dictionary")
+    users[(dictionary / "LICENSE-ecdict").read_text().strip()].append("ECDICT, the Chinese of the dictionary")
     line = "=" * 100
     parts = ["Paperthread contains the work of many others. Thank you. These are their licences.\n"]
     for text, names in sorted(users.items(), key=lambda pair: min(pair[1]).lower()):

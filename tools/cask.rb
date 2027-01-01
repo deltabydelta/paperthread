@@ -15,6 +15,8 @@ cask "paperthread" do
 
   zap trash: [
     "~/Library/Application Support/paperthread",
+    "~/Library/Application Support/Google/Chrome/NativeMessagingHosts/io.github.deltabydelta.paperthread.json",
+    "~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/io.github.deltabydelta.paperthread.json",
     "~/Library/Caches/org.paperthread.desktop",
     "~/Library/Preferences/org.paperthread.desktop.plist",
     "~/Library/WebKit/org.paperthread.desktop",

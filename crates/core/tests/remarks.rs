@@ -3,7 +3,7 @@ mod common;
 use common::*;
 use paperthread_core::Reading;
 use paperthread_core::notes::Verdict;
-use paperthread_core::remarks::Stroke;
+use paperthread_core::remarks::{Color, Drawn, Stroke};
 use paperthread_core::talk::Passage;
 use paperthread_core::text::After;
 use serde_json::{Value, json};
@@ -217,7 +217,7 @@ fn the_stamp_changes_with_every_remark() {
     moved("a new comment");
     paper.reword("c1", "two").unwrap();
     moved("other words");
-    paper.write(vec![Stroke { page: 1, points: vec![[0.1, 0.1], [0.2, 0.2]] }]).unwrap();
+    paper.write(vec![Stroke::line(1, vec![[0.1, 0.1], [0.2, 0.2]])]).unwrap();
     moved("ink");
     paper.remove_remark("c1").unwrap();
     moved("a comment less");
@@ -227,16 +227,85 @@ fn the_stamp_changes_with_every_remark() {
 fn ink_is_kept_stroke_by_stroke() {
     let desk = desk();
     let paper = desk.paper();
-    let line = |page: usize, x: f32| Stroke { page, points: vec![[x, 0.1], [x, 0.2], [x + 0.1, 0.3]] };
+    let line = |page: usize, x: f32| Stroke::line(page, vec![[x, 0.1], [x, 0.2], [x + 0.1, 0.3]]);
     assert_eq!(paper.write(vec![line(1, 0.1), line(2, 0.2)]).unwrap(), [1, 2]);
     assert_eq!(paper.write(vec![line(1, 0.3)]).unwrap(), [3]);
     paper.erase(&[1, 99]).unwrap();
     let left: Vec<(usize, usize)> = paper.ink().unwrap().iter().map(|s| (s.id, s.stroke.page)).collect();
     assert_eq!(left, [(2, 2), (3, 1)]);
     assert_eq!(paper.write(vec![line(1, 0.5)]).unwrap(), [4]);
-    for wrong in [line(9, 0.1), line(1, 1.5), line(1, f32::NAN), Stroke { page: 1, points: vec![] }] {
+    for wrong in [line(9, 0.1), line(1, 1.5), line(1, f32::NAN), Stroke::line(1, vec![])] {
         assert!(refusal(paper.write(vec![wrong])).contains("not on a page"));
     }
+}
+
+fn felt(place: &Passage, color: Color) -> Stroke {
+    let words = Drawn::Words { text: place.text.clone(), rects: place.rects.clone() };
+    Stroke { page: place.page, drawn: words, color: Some(color) }
+}
+
+fn typed(x: f32, words: &str) -> Stroke {
+    Stroke { page: 1, drawn: Drawn::Typed { typed: words.into(), points: vec![[x, 0.5]] }, color: None }
+}
+
+#[test]
+fn highlighted_and_typed_words_are_kept_beside_the_lines_of_the_pen() {
+    let desk = desk();
+    let paper = desk.paper();
+    let flow = marked(&paper, FLOW);
+    let line = Stroke { color: Some(Color::Blue), ..Stroke::line(1, vec![[0.1, 0.1], [0.2, 0.2]]) };
+    let all = vec![felt(&flow, Color::Green), typed(0.25, "  ask Lee\n"), line];
+    assert_eq!(paper.write(all).unwrap(), [1, 2, 3]);
+
+    // the pages read them in this form
+    let kept = serde_json::to_value(paper.ink().unwrap()).unwrap();
+    assert_eq!(
+        (&kept[0]["text"], &kept[0]["color"], &kept[0]["points"]),
+        (&json!(flow.text), &json!("green"), &json!(null))
+    );
+    assert_eq!((&kept[1]["typed"], &kept[1]["points"]), (&json!("ask Lee"), &json!([[0.25, 0.5]])));
+    assert_eq!((&kept[2]["color"], &kept[2]["typed"]), (&json!("blue"), &json!(null)));
+    let again: Vec<Stroke> =
+        kept.as_array().unwrap().iter().map(|k| serde_json::from_value(k.clone()).unwrap()).collect();
+    assert_eq!(again, paper.ink().unwrap().into_iter().map(|i| i.stroke).collect::<Vec<_>>());
+
+    // people read them in the page of the remarks
+    let page = || std::fs::read_to_string(paper.dir.join("remarks.md")).unwrap();
+    assert!(
+        page().contains(&format!("- page {}: \"{}\"", flow.page, flow.text)) && page().contains("- page 1: ask Lee"),
+        "{}",
+        page()
+    );
+
+    assert_eq!(paper.retype(2, "ask Kim").unwrap(), "ask Lee", "the words that stood there");
+    assert!(page().contains("ask Kim"));
+    for id in [1, 3, 9] {
+        assert!(refusal(paper.retype(id, "words")).contains("no typed words"), "{id}");
+    }
+    let taken = paper.erase(&[1, 2]).unwrap();
+    assert!(!page().contains("ask Kim") && !page().contains(&flow.text), "{}", page());
+    paper.put_back(taken).unwrap();
+    assert!(page().contains("ask Kim") && page().contains(&flow.text));
+}
+
+#[test]
+fn what_is_not_on_the_page_is_not_kept() {
+    let desk = desk();
+    let paper = desk.paper();
+    let flow = marked(&paper, FLOW);
+    let nowhere = Passage { rects: vec![[0.1, 0.1, 1.4, 0.2]], ..flow.clone() };
+    let two = Drawn::Typed { typed: "words".into(), points: vec![[0.1, 0.1], [0.2, 0.2]] };
+    for wrong in [
+        felt(&nowhere, Color::Pink),
+        felt(&Passage { rects: vec![], ..flow.clone() }, Color::Pink),
+        felt(&Passage { page: 9, ..flow.clone() }, Color::Pink),
+        typed(1.2, "words"),
+        typed(0.2, "  "),
+        Stroke { page: 1, drawn: two, color: None },
+    ] {
+        assert!(paper.write(vec![felt(&flow, Color::Pink), wrong.clone()]).is_err(), "{wrong:?}");
+    }
+    assert!(paper.ink().unwrap().is_empty(), "all or nothing");
 }
 
 #[test]
@@ -275,7 +344,7 @@ fn a_paper_with_a_remark_counts_as_read() {
         (desk.paper(), desk.with(TUBES), desk.with(&[(50, 700, "This third paper has only ink on it.")]));
     desk.library.open_project("Flow", &[&one, &two, &three]).unwrap();
     one.comment(marked(&one, FLOW), "words").unwrap();
-    three.write(vec![Stroke { page: 1, points: vec![[0.1, 0.1], [0.2, 0.2]] }]).unwrap();
+    three.write(vec![Stroke::line(1, vec![[0.1, 0.1], [0.2, 0.2]])]).unwrap();
     let cards = desk.library.overview().unwrap().readings;
     let alone = |r: &Reading| cards.iter().find(|c| c.path == r.path()).unwrap().only_in_project;
     assert_eq!((alone(&one), alone(&two), alone(&three)), (false, true, false));
@@ -351,7 +420,7 @@ fn what_was_taken_away_comes_back_as_it_was() {
     one.comment(marked(&one, FLOW), "Less blood came back.").unwrap();
     one.comment(marked(&one, "The pressure rose by 1.5 mmHg"), "More.").unwrap();
     desk.library.bridge(&in_paper(&one, FLOW), &in_paper(&two, RADIUS)).unwrap();
-    let line = |x: f32| Stroke { page: 1, points: vec![[x, 0.1], [x, 0.2]] };
+    let line = |x: f32| Stroke::line(1, vec![[x, 0.1], [x, 0.2]]);
     one.write(vec![line(0.1), line(0.2), line(0.3)]).unwrap();
     let state =
         || ["remarks.json", "remarks.md", "ink.json"].map(|f| std::fs::read_to_string(one.dir.join(f)).unwrap());

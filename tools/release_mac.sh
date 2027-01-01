@@ -14,6 +14,10 @@ codesign --verify --deep --strict "$app"
 heard="$("$app/Contents/MacOS/paperthread" hear crates/app/tests/sound/jfk.wav)"
 grep -qi "ask not what your country can do for you" <<< "$heard" || { echo "Speech does not work: $heard" >&2; exit 1; }
 echo "The packed program can write down speech"
+cmp third_party/dictionary/words.zip "$app/Contents/Resources/dictionary/words.zip"
+found="$("$app/Contents/MacOS/paperthread" define tubes)"
+grep -q "管" <<< "$found" || { echo "The dictionary does not work: $found" >&2; exit 1; }
+echo "The packed program can explain a word"
 if [ -f "${1:-}" ]; then
   trial="$(mktemp -d)"
   "$app/Contents/MacOS/paperthread" --library "$trial" open "$1" --no-window
@@ -21,8 +25,6 @@ if [ -f "${1:-}" ]; then
   echo "The packed program can read a PDF and a Word file. The trial is in $trial"
   shift
 fi
-PAPERTHREAD="$PWD/$app/Contents/MacOS/paperthread" node tools/extension.mjs
-codesign --verify --deep --strict "$app"        # a browser that has loaded the extension from the app must leave it as it is
 tools/pack_dmg.sh "$app" target/Paperthread.dmg
 if [ "${1:-}" = --install ]; then
   # Only one copy may stay: macOS opens any other one it finds, and then one reads in an old version.

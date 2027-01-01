@@ -18,7 +18,7 @@ export function floating(className, closed = () => {}) {
       sheet.style.maxHeight = `${Math.max(up ? above : below, 160)}px`;
       sheet.style.left = `${Math.max(8, Math.min(box.left, innerWidth - sheet.offsetWidth - 8))}px`;
       Object.assign(sheet.style, up ? { top: "auto", bottom: `${innerHeight - box.top + 8}px` } : { top: `${box.bottom + 8}px`, bottom: "auto" });
-      sheet.focus({ preventScroll: true });
+      self.focus();
     },
     close() {
       if (sheet.hidden) return;
@@ -26,6 +26,8 @@ export function floating(className, closed = () => {}) {
       if (shown === self) shown = null;
       closed();
     },
+    /** After its content has changed, so that the keys go on to work. */
+    focus: () => sheet.focus({ preventScroll: true }),
     get isOpen() { return !sheet.hidden; },
   };
   return self;

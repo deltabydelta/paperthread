@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { mayStartABrowser } from "./allowed.mjs";
 
 const CHROME = process.env.CHROME ?? (process.platform === "darwin"
   ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
@@ -10,6 +11,7 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** `home` is a folder for its profile. Pictures go into the folder `pictures`, or nowhere. */
 export async function browser(home, pictures) {
+  mayStartABrowser();
   const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${join(home, "chrome")}`,
     "--no-first-run", "--window-size=1440,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const url = await new Promise((good, bad) => {
@@ -40,7 +42,7 @@ export async function browser(home, pictures) {
 }
 
 /** What a test does with a page. `send` gives an order to it. */
-export function pageOf(send, errors, pictures) {
+function pageOf(send, errors, pictures) {
   const page = {
     errors, send,
     async go(url) { await send("Page.navigate", { url }); },

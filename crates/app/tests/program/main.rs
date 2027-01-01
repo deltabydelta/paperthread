@@ -3,8 +3,8 @@
 mod common;
 
 mod bench;
+mod browsers;
 mod commands;
-mod extension;
 mod guard;
 mod helpers;
 mod pages;

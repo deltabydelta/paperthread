@@ -73,3 +73,23 @@ fn a_reader_of_the_output_may_leave_early() {
     let done = child.wait_with_output().unwrap();
     assert_eq!(String::from_utf8_lossy(&done.stderr), "");
 }
+
+#[test]
+fn the_dictionary_explains_words_without_a_model() {
+    let bench = Bench::new();
+    let text = bench.ok(&["define", "cardiac output"], "");
+    assert!(
+        text.contains("cardiac output")
+            && text.contains("noun: the amount of blood pumped")
+            && text.contains("心输出量"),
+        "{text}"
+    );
+    let text = bench.ok(&["define", "xqzt", "vessels"], "");
+    assert!(text.contains("vessel") && text.contains("Not in the dictionary: xqzt"), "{text}");
+
+    let pages = bench.pages();
+    let found = pages.done("/api/dictionary", json!({"words": "perfusions"}));
+    assert_eq!(found["entries"][0]["word"], "perfusion");
+    assert_eq!(found["entries"][0]["meanings"][0]["kind"], "noun");
+    assert_eq!(pages.post("/api/dictionary", json!({"words": 3})).0, 400);
+}

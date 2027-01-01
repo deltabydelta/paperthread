@@ -19,11 +19,12 @@ const percent = v => `${v * 100}%`;
 
 /**
  * `spots(path)` gives what lies on the pages: {page, rects, className, press(box, event), near, first}. A click takes the first
- * one with `first`, and of the others the one after the last that was pressed. `lines(path)` gives the lines of the pen.
+ * one with `first`, and of the others the one after the last that was pressed. `ink(path)` gives the marks of the
+ * edit mode.
  * `moved()` is called when something on the page has moved, `ready(pane)` when a paper is shown, `changed()` when another page
  * or another paper stands in the pane, `chose()` when the reader has marked words or let them go.
  */
-export function openPane({ spots, lines, moved, ready, changed, chose }) {
+export function openPane({ spots, ink, moved, ready, changed, chose }) {
   const viewerNode = make("div", { className: "pdfViewer" }), over = make("div", { className: "over" });
   const scroller = make("div", { className: "scroller", tabIndex: 0 }, viewerNode, over);
   const node = make("section", { className: "pane" }, make("header", { className: "pane-head", hidden: true }), make("div", { className: "pane-frame" }, scroller));
@@ -97,6 +98,9 @@ export function openPane({ spots, lines, moved, ready, changed, chose }) {
     return `left:${percent(b.left)};top:${percent(b.top / tall)};width:${percent(b.right - b.left)};height:${percent((b.bottom - b.top) / tall)}`;
   }
 
+  /** The same for a point of the page. */
+  const pointOf = (n, [x, y]) => { const { left, top } = lay(n, [x, y, x, y], 1, 1); return `left:${percent(left)};top:${percent(top / (1 + layoutOf(n).more))}`; };
+
   function drawPage(n) {
     const view = viewOf(n);
     if (!view) return;
@@ -104,11 +108,14 @@ export function openPane({ spots, lines, moved, ready, changed, chose }) {
     div.querySelectorAll(":scope > .marks").forEach(old => old.remove());
     const marks = spotsOn(n).flatMap(s => s.rects.map((r, i) =>
       make("i", { className: `${s.className}${i === s.rects.length - 1 ? " tail" : ""}`, title: s.title ?? "", style: styleOf(n, r) })));
-    const strokes = lines(path).filter(l => l.page === n);
+    const own = ink(path).filter(l => l.page === n && !l.lost), strokes = own.filter(l => !l.rects && !l.typed), felts = own.filter(l => l.rects);
+    const ofInk = (node, { id, color = "" }) => { Object.assign(node.dataset, { ink: id, color }); return node; };
+    if (felts.length) marks.unshift(make("div", { className: "felts" }, ...felts.flatMap(l => l.rects.map(r => ofInk(make("i", { style: styleOf(n, r) }), l)))));
+    marks.push(...own.filter(l => l.typed).map(l => ofInk(make("p", { className: "typed", textContent: l.typed, style: pointOf(n, l.points[0]) }), l)));
     if (strokes.length) {
       const d = ({ points }) => points.map(([x, y], i) => `${i ? "L" : "M"}${(x * width).toFixed(1)} ${((y + layout.shift(x, y)) * height).toFixed(1)}`).join("");
       marks.push(shape("svg", { class: "ink", viewBox: `0 0 ${width} ${height * tall}`, preserveAspectRatio: "none" },
-        ...strokes.map(l => shape("path", { d: l.points.length > 1 ? d(l) : `${d(l)}l.1 0`, "data-line": l.id }))));
+        ...strokes.map(l => shape("path", { d: l.points.length > 1 ? d(l) : `${d(l)}l.1 0`, "data-ink": l.id, "data-color": l.color ?? "" }))));
     }
     if (marks.length) div.append(make("div", { className: "marks" }, ...marks));
     if (marking.run?.n === n) drawMarking();
@@ -363,6 +370,8 @@ export function openPane({ spots, lines, moved, ready, changed, chose }) {
     smaller() { fitted = false; rescale(() => viewer.decreaseScale()); },
     /** The box of a sentence on the window, or null when this pane does not show its page. */
     boxOf: ({ page, rects }, k = 0) => (isReady && page <= viewer.pagesCount ? onWindow(page, rects.at(k)) : null),
+    /** Puts something on page n, with its upper left corner at a point. */
+    pin(thing, n, point) { thing.style = pointOf(n, point); viewOf(n).div.append(thing); },
     /** The PDF file of the paper is another one now. */
     reopen() { const place = placeNow(), was = path; path = null; return open(was, { place }); },
     close() { until.abort(); viewer?.setDocument(null); viewer?.cleanup(); node.remove(); },

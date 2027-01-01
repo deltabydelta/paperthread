@@ -3,14 +3,13 @@
 //! Each file here is one area of the pages, with its addresses and the orders it understands. To add an action, add it
 //! to the `Act` of its area; the compiler then asks for what it does.
 mod browser;
+mod dictionary;
 mod ideas;
 mod library;
 mod reading;
 mod references;
 mod remarks;
 mod settings;
-
-pub use library::MOST_FILE;
 
 use crate::browser::Browser;
 use crate::client::Address;
@@ -107,6 +106,7 @@ fn routes(site: Arc<Site>) -> Router {
         .merge(references::routes())
         .merge(remarks::routes())
         .merge(ideas::routes())
+        .merge(dictionary::routes())
         .merge(settings::routes())
         .merge(browser::routes())
         .fallback(|| async { (StatusCode::NOT_FOUND, "There is no such page") })

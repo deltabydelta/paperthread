@@ -1,11 +1,11 @@
-// What the reader left on the pages: comments, linked sentences and lines of the pen, as the program keeps them.
+// What the reader left on the pages: comments, linked sentences and the marks of the edit mode, as the program keeps them.
 // It draws nothing: the views ask to be told with `onChange`.
 import { ask } from "../common.js";
 
 const MOST = 200;                             // steps that can be taken back
-const WHAT = { comment: "the new comment", reword: "the change of a comment", bridge: "the new link", write: "the line of the pen", erase: "the eraser",
+const WHAT = { comment: "the new comment", reword: "the change of a comment", bridge: "the new link", retype: "the change of the typed words", erase: "the eraser",
   unanswer: "the removal of an answer" };
-const listeners = [], inks = new Map();       // path -> the lines of the pen
+const listeners = [], inks = new Map();       // path -> lines of the pen, highlighted words and typed words
 const undos = [], redos = [];                 // {what, action, order}: the orders that take a change back, or do it again
 let turn = Promise.resolve();                 // one step after the other
 let api = "", tell = () => {}, view = { comments: [], bridges: [] }, stamp = null;
@@ -22,7 +22,7 @@ async function loadInk(path) {
   changed();
 }
 
-export function linesOf(path) {
+export function inkOf(path) {
   if (!inks.has(path)) { inks.set(path, []); loadInk(path); }
   return inks.get(path);
 }
@@ -47,15 +47,20 @@ async function send(action, order) {
   const own = stamp;
   view = now;
   if (own !== null) stamp = now.stamp;
-  if (action === "write" || action === "erase" || order.taken?.strokes) await loadInk(order.paper); else changed();
+  if (["write", "retype", "erase"].includes(action) || order.taken?.strokes) await loadInk(order.paper); else changed();
   return now;
+}
+
+function nameOf(action, { strokes }, { taken }) {
+  if (strokes) return strokes[0].rects ? "the highlight" : strokes[0].typed ? "the typed words" : "the line of the pen";
+  return WHAT[action] ?? (taken?.comments ? "the removal of a comment" : "the removal of a link");
 }
 
 /** One of the actions that `server/remarks.rs` knows. A refusal arrives as an Error. */
 export async function change(action, order) {
   const now = await send(action, order);
   if (now.undo) {
-    undos.push({ what: WHAT[action] ?? (now.undo.order.taken?.comments ? "the removal of a comment" : "the removal of a link"), ...now.undo });
+    undos.push({ what: nameOf(action, order, now.undo.order), ...now.undo });
     if (undos.length > MOST) undos.shift();
     redos.length = 0;
     changed();

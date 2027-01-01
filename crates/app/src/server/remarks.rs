@@ -1,4 +1,4 @@
-//! What the reader leaves on the pages of a paper: comments, linked sentences, and what they write by hand.
+//! What the reader leaves on the pages of a paper: comments, linked sentences, and the marks of the edit mode.
 use super::{In, Named, Site, action, run};
 use axum::Router;
 use axum::body::Bytes;
@@ -78,10 +78,16 @@ enum Act {
         x: f32,
         y: f32,
     },
-    /// Lines of the pen. The answer has their numbers as `ids`.
+    /// Lines of the pen, highlighted words and typed words. The answer has their numbers as `ids`.
     Write {
         paper: String,
         strokes: Vec<Stroke>,
+    },
+    /// Other words for typed ones.
+    Retype {
+        paper: String,
+        id: usize,
+        words: String,
     },
     Erase {
         paper: String,
@@ -161,6 +167,10 @@ async fn change(State(site): In, Path((shelf, name, act)): Path<(String, String,
                 let ids = paper(&path)?.write(strokes)?;
                 answer.push(("undo", undo("erase", json!({"paper": path, "ids": ids}))));
                 answer.push(("ids", json!(ids)));
+            }
+            Act::Retype { paper: path, id, words } => {
+                let before = paper(&path)?.retype(id, &words)?;
+                answer.push(("undo", undo("retype", json!({"paper": path, "id": id, "words": before}))));
             }
             Act::Erase { paper: path, ids } => {
                 let taken = paper(&path)?.erase(&ids)?;

@@ -159,8 +159,7 @@ struct Look {
     handed: bool,
 }
 
-/// The extension for Chrome and Brave looks at its page in the same way.
-const LOOK: &str = concat!("({...", include_str!("../../../extension/find.js"), ", handed: !!window.__handed})");
+const LOOK: &str = concat!("({...", include_str!("find.js"), ", handed: !!window.__handed})");
 
 /// Saves the PDF that is shown. The page fetches it itself, from its cache where it can: a download that the system makes
 /// comes without the cookies of the login (WebKit, tried on 2026-12-26), and the site would answer with its login page.

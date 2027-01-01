@@ -1,5 +1,29 @@
 # Changes
 
+## 0.11.0 (2027-01-01)
+
+- The button for Chrome and Brave is gone. Download a PDF as usual and choose it with "Open a file" or "+ Add". For the button,
+  Paperthread put a small file into the folders of both browsers at every start, and the browser started the app. Security software
+  can take that for unwanted software. Now Paperthread puts nothing there, and no browser can start it.
+- If you had 0.8.0 or 0.9.0, run `paperthread disconnect` once. It removes that file and nothing else. Then remove "Import to
+  Paperthread" on the page `chrome://extensions`.
+- The start page and the README say what does not belong into Paperthread: patient data, unpublished work and confidential documents.
+
+## 0.10.0 (2026-12-30)
+
+- A dictionary inside the app, English to English and English to Chinese. Mark a word or a phrase, press Command and E or the right
+  mouse button, and a small card explains it. It needs no internet and no model. "Ask Claude about this" on the card goes on to the
+  helper, and one click hides the Chinese part.
+- An edit mode with its own line of tools. The button "Edit" (before "Pen") opens it below the bar: pen, highlighter, text and eraser,
+  with four colors for each. "Done", the button or Esc closes it. Without it the page is for reading as before: marked words are for
+  questions, comments and links.
+- The highlighter colors the words that your hand goes over, line by line. It makes no comment, no link and no question.
+- Text: click on the page and type. A click on typed words changes them.
+- H takes the highlighter. When words are marked already, it highlights them at once.
+- The helper knows what you highlighted and typed, so you can say "explain what I highlighted".
+- Highlighted and typed words move along when the paper gets another PDF, and undo works for all of it. The PDF itself is never changed.
+- The button "Highlights" is now called "Note marks", because it is about the yellow marks of the notes and not about the highlighter.
+
 ## 0.9.0 (2026-12-30)
 
 - Settings, with a key for nearly everything. Click a key and press the one you want instead. If something else had it, the page says

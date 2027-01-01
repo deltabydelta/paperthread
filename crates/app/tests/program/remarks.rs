@@ -249,6 +249,23 @@ fn every_change_says_how_it_is_taken_back() {
     step(&gone);
     assert_eq!(ink(), both, "the same lines with the same numbers");
 
+    // the other tools of the edit mode
+    let felt = json!({"page": 1, "text": flow["text"], "rects": flow["rects"], "color": "green"});
+    let typed = json!({"page": 1, "typed": "ask Lee", "points": [[0.4, 0.4]], "color": "red"});
+    let written = act("write", json!({"paper": smith, "strokes": [felt, typed]}));
+    let id = written["ids"][1].clone();
+    let told = bench.ok(&["notes", &project], "");
+    let quote = flow["text"].as_str().unwrap();
+    assert!(told.contains(&format!("They highlighted, on {smith}, page 1: \"{quote}\"")), "{told}");
+    assert!(told.contains(&format!("They typed on {smith}, page 1: ask Lee")), "{told}");
+    let other = act("retype", json!({"paper": smith, "id": id, "words": "ask Kim"}));
+    assert_eq!(ink()[3]["typed"], "ask Kim");
+    step(&other);
+    assert_eq!(ink()[3]["typed"], "ask Lee");
+    let four = ink();
+    step(&act("erase", json!({"paper": smith, "ids": written["ids"]})));
+    assert_eq!(ink(), four, "the eraser is undone for them too");
+
     // two sentences that are linked already: nothing was done, so there is nothing to undo
     act("bridge", json!({"from": flow, "to": radius}));
     assert_eq!(act("bridge", json!({"from": radius, "to": flow}))["undo"], Value::Null);

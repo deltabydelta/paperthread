@@ -1,7 +1,7 @@
 ## What they leave on the pages
 
-They can write a comment at a sentence, link a sentence with one of another paper, and write by hand on a page. `notes` shows
-all of it, and `wait` shows what is new together with their next words.
+They can write a comment at a sentence, link a sentence with one of another paper, and mark a page as on paper: with a
+highlighter, a pen and typed words. `notes` shows all of it, and `wait` shows what is new together with their next words.
 
 - **A comment is what they understood**, in their own words, about exactly the sentence that it stands at. Use it to see what
   they have in mind. It counts as their words for an idea on the map.
@@ -20,5 +20,7 @@ all of it, and `wait` shows what is new together with their next words.
   ```
 
 - **Linked sentences** are a claim that the two belong together. When they ask, say in what they agree, and in what not.
+- **Highlighted and typed words** are for themselves. They show what they found worth a mark. Do not comment on them, but use
+  them when they ask ("explain what I highlighted").
 - **Handwriting** is in the `picture` of the page. A box shows it at twice the size. When you cannot read it, say so.
 

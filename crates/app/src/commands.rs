@@ -1,6 +1,8 @@
 //! The commands. Most of them are for a helper that works with commands instead of tools.
 use crate::desk::{Desk, ideas};
-use crate::{Command, EngineChange, extension, keys, local, mcp, registers, server, service, speech, window};
+use crate::{
+    Command, EngineChange, dictionary, disconnect, keys, local, mcp, registers, server, service, speech, window,
+};
 use paperthread_core::engine::{Engine, PRESETS, call, preset};
 use paperthread_core::{Error, Library, Reading, Result, refuse};
 use serde_json::Value;
@@ -55,12 +57,13 @@ pub fn run(library: Library, command: Command) -> Result<()> {
         }
         Command::Engine { change } => return engine(&library.root, change),
         Command::Serve => return server::serve(library),
-        Command::Connect { folder } => {
-            let files = extension::connect(folder)?;
-            files.iter().map(|f| format!("CONNECTED {}", f.display())).collect::<Vec<_>>().join("\n")
-        }
+        Command::Disconnect { from } => match &disconnect::disconnect(from)?[..] {
+            [] => "Paperthread was not connected".into(),
+            files => files.iter().map(|f| format!("DISCONNECTED {}", f.display())).collect::<Vec<_>>().join("\n"),
+        },
         Command::Tools { reading, patience } => return mcp::serve(&library, &reading, Duration::from_secs(patience)),
         Command::Talk { reading, url, model } => return service::talk(&desk(&reading)?, &url, &model),
+        Command::Define { words } => dictionary::written(&dictionary::look_up(&words.join(" "))?),
         Command::Hear { file, language } => speech::hear(&file, &language)?,
         Command::Say { reading } => format!("SAID {}", desk(&reading)?.reading.talk().say(&input()?)?.id),
         Command::Guide { reading } => desk(&reading)?.guide(Some(&call(&library.root, &program()))),

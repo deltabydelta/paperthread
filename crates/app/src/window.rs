@@ -2,7 +2,7 @@
 use crate::browser::Browser;
 use crate::client::Address;
 use crate::server::{self, Site};
-use crate::{client, commands, extension};
+use crate::{client, commands};
 use paperthread_core::engine::Settings;
 use paperthread_core::{Error, Library, Result, refuse};
 use std::path::{Path, PathBuf};
@@ -73,7 +73,6 @@ pub fn open(library: Library, page: &str) -> Result<()> {
     if commands::started_by_link() && packed_app(&commands::program()).is_some() {
         return show(&library.root, page, false);
     }
-    extension::connect_the_app(&library.root);
     let site = server::start(library)?;
     let (first, for_setup) = (site.address.url(page), Arc::clone(&site));
     let app = tauri::Builder::default()
@@ -179,23 +178,6 @@ fn open_outside(library: &Path, url: &str) {
     }
     let filled: Vec<String> = command.iter().map(|a| a.replace("{url}", url)).collect();
     let _ = Command::new(&filled[0]).args(&filled[1..]).stdin(Stdio::null()).spawn();
-}
-
-/// Shows where a file or a folder is, in the program that the system has for that.
-pub fn show_file(file: &Path) {
-    let mut command = Command::new(if cfg!(target_os = "macos") {
-        "open"
-    } else if cfg!(windows) {
-        "explorer"
-    } else {
-        "xdg-open"
-    });
-    if cfg!(target_os = "macos") {
-        command.arg("-R").arg(file); // chosen, in the folder around it
-    } else {
-        command.arg(file.parent().unwrap_or(file));
-    }
-    let _ = command.stdin(Stdio::null()).spawn();
 }
 
 #[cfg(test)]

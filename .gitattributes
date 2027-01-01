@@ -2,5 +2,6 @@
 /.claude export-ignore
 /CLAUDE.md export-ignore
 /PROGRESS.md export-ignore
+/HANDOFF.md export-ignore
 # It needs a right of its own on GitHub, and nobody has tried it yet.
 /.github export-ignore

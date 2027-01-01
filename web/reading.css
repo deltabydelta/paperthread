@@ -114,10 +114,10 @@ kbd { font: 600 14px var(--voice); border: 1px solid var(--rule); border-radius:
 
 /* ---- the paper ---- */
 /* minmax(0, ...): a long tool bar must not make the paper wider than its place, or the page is fitted to a width that nobody sees */
-.paper { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; }
+.paper { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; }
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; padding: 7px 16px; font-size: 15px; background: var(--sheet); border-bottom: 1px solid var(--rule); }
 .bar button { border-color: var(--rule); border-radius: 5px; padding: 3px 11px; font-weight: 400; font-size: 15px; }
-.frame { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; min-height: 0; }
+.frame { grid-row: 3; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; min-height: 0; }
 .stage { position: relative; min-width: 0; min-height: 0; }
 .panes { position: absolute; inset: 0; display: grid; }
 .pane { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
@@ -149,7 +149,7 @@ kbd { font: 600 14px var(--voice); border: 1px solid var(--rule); border-radius:
 .marks i.lit { background: #86d3dd; }
 .over-mark .textLayer, .over-mark .textLayer :is(span, br) { cursor: pointer; }
 .ink { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ink path, .trail { fill: none; stroke: var(--hand); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ink path, .trail { fill: none; stroke: var(--color, var(--hand)); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* a page with room for comments: its picture is drawn again, and what lies on it keeps the size that it has in the file */
 .pdfViewer .page.gapped { height: calc(var(--total-scale-factor) * var(--tall) * 1px) !important; }
@@ -188,7 +188,7 @@ kbd { font: 600 14px var(--voice); border: 1px solid var(--rule); border-radius:
 .remark.folded > .answer { display: none; }
 .remark-rows .answer { margin: 4px 0; border-radius: 0 5px 5px 0; }
 
-/* linked sentences, and the pen */
+/* linked sentences */
 .between { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; }
 #bridges path { fill: none; stroke: var(--tie); stroke-width: 2.5; pointer-events: stroke; cursor: pointer; }
 #bridges path:hover { stroke-width: 4; }
@@ -197,14 +197,40 @@ kbd { font: 600 14px var(--voice); border: 1px solid var(--rule); border-radius:
 .knob { position: fixed; z-index: 11; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--tie); color: #fff; cursor: grab; touch-action: none; }
 .knob:active { cursor: grabbing; }
 .knob svg, .bar button svg, .row svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.pen-tools { position: absolute; z-index: 6; top: 10px; left: 50%; translate: -50% 0; display: flex; gap: 4px; padding: 4px; background: var(--sheet); border-radius: 7px; box-shadow: 0 3px 14px rgb(20 35 43 / .3); }
-.pen-tools button { border: 0; border-radius: 5px; background: none; padding: 3px 11px; font-size: 15px; cursor: pointer; }
-.pen-tools button:hover:enabled { background: #e8eef1; }
-.pen-tools button[aria-pressed="true"] { background: var(--hand); color: #fff; }
-.pen-tools button:disabled { opacity: .45; cursor: default; }
 .linking .scroller :is(.textLayer, .textLayer *) { cursor: crosshair !important; }
-.writing .scroller, .writing .scroller :is(.textLayer, .textLayer *) { cursor: crosshair !important; touch-action: none; }
-.erasing .scroller, .erasing .scroller :is(.textLayer, .textLayer *) { cursor: cell !important; }
+
+/* the edit mode: its own line below the bar, and the marks that it leaves */
+[data-color="black"] { --color: #14232b; }
+[data-color="blue"] { --color: #1c5cc0; }
+[data-color="red"] { --color: #c2281f; }
+[data-color="green"] { --color: #b3e59b; }
+[data-color="orange"] { --color: #ffc48c; }
+[data-color="pink"] { --color: #ffb3d4; }
+[data-color="violet"] { --color: #cfc0f9; }
+[data-color=""] { --color: var(--hand); }
+/* Whole pixels: a page cannot scroll by half a pixel, and it has to stay where it is when this line opens. */
+.edit-bar { grid-row: 2; container-type: inline-size; box-sizing: border-box; height: 46px; flex-wrap: nowrap; justify-content: flex-start; background: #fff; box-shadow: inset 0 3px var(--hand); }
+.edit-bar[hidden] { display: none; }
+.edit-bar strong { white-space: nowrap; }
+.edit-bar .tools { margin: 0; }
+.edit-bar .says { flex: 1 1 0; min-width: 0; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.colors { display: inline-flex; gap: 6px; margin-left: 6px; }
+.colors[hidden] { display: none; }
+.bar .tools .colors button { width: 24px; height: 24px; min-height: 0; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--color); box-shadow: 0 0 0 1px var(--quiet); }
+.bar .tools .colors button[aria-pressed="true"] { background: var(--color); box-shadow: 0 0 0 2.5px var(--ink); }
+@container (max-width: 760px) { .edit-bar .says { visibility: hidden; } .edit-bar strong { display: none; } }
+@container (max-width: 600px) { .edit-bar .together button span { display: none; } }
+.editing .scroller { touch-action: none; outline: none; }
+.editing[data-tool="pen"] .scroller :is(.textLayer, .textLayer *) { cursor: crosshair !important; }
+.editing[data-tool="eraser"] .scroller :is(.textLayer, .textLayer *) { cursor: cell !important; }
+.editing:is([data-tool="highlighter"], [data-tool="text"]) .scroller :is(.textLayer, .textLayer *) { cursor: text !important; }
+.editing[data-tool="highlighter"] .marking i { background: var(--color); }
+.felts { mix-blend-mode: multiply; }
+.marks .felts i { background: var(--color); }
+.typed, .typing { position: absolute; margin: 0; width: fit-content; right: 0; font: calc(var(--total-scale-factor) * 11px)/1.3 "Avenir Next", system-ui, sans-serif; color: var(--color); white-space: pre-wrap; overflow-wrap: anywhere; }
+.typing { z-index: 5; min-width: 3em; outline: 1.5px solid var(--color); outline-offset: 3px; border-radius: 1px; background: #fff; }
+.typing span { visibility: hidden; }
+.typing textarea { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: none; font: inherit; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* what the program has to say about the papers */
 .notice { position: absolute; z-index: 6; left: 16px; right: 16px; bottom: 16px; width: fit-content; max-width: 620px; margin: 0 auto; display: flex; align-items: flex-start; background: #fff; border-radius: 6px; box-shadow: 0 6px 24px rgb(20 35 43 / .28); }
@@ -241,7 +267,7 @@ kbd { font: 600 14px var(--voice); border: 1px solid var(--rule); border-radius:
 .bar #back:enabled { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
 .bar #back span { overflow: hidden; text-overflow: ellipsis; }
 .bar .tools button:is([aria-pressed="true"], [aria-expanded="true"]) { background: #dfe8ee; border-color: var(--quiet); }
-.bar #pen[aria-pressed="true"] { background: var(--hand); border-color: var(--hand); color: #fff; }
+.bar #edit[aria-pressed="true"] { background: var(--hand); border-color: var(--hand); color: #fff; }
 .bar .tools button:disabled { opacity: .42; cursor: default; }
 .together { display: inline-flex; }
 .bar .together button { border-radius: 0; margin-left: -1px; padding-inline: 9px; }

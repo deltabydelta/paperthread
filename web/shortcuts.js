@@ -9,10 +9,13 @@ export const GROUPS = [
   ["Words that you have marked", [
     ["comment", "Leave a comment", "mod+i"],
     ["link", "Link them to another sentence", "mod+l"],
+    ["define", "Explain them with the dictionary", "mod+e"],
     ["ask", "Ask the helper about them", "mod+j"],
     ["reference", "Find this reference and put it here", ""]]],
-  ["Writing on the pages", [
-    ["pen", "Take the pen, or put it away", "mod+d", "#pen"],
+  ["Edit mode", [
+    ["pen", "Begin to edit the pages, or end it", "mod+d", "#edit"],
+    ["highlighter", "Take the highlighter, or highlight the words that you have marked", "h"],
+    ["type", "Type words on the page", ""],
     ["eraser", "Take the eraser", ""],
     ["undo", "Undo", "mod+z", "#undo"],
     ["redo", "Redo", "mod+shift+z", "#redo"]]],

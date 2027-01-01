@@ -30,7 +30,9 @@ The words of this project. Code, documents and pages use them in this sense and 
 | **Beside** | A paper that is linked with the one that is read, and lies next to it as a tab. In a project: one of its papers. It counts for both, whichever of them it was made from. |
 | **Comment** | What the reader wrote about words of a page. It belongs to the paper and shows in every reading that has the paper. |
 | **Bridge** | Two sentences of two papers that the reader has linked. On the page it is called a link. |
-| **Ink** | Lines that the reader drew on a page with the pen. One line is a stroke. |
+| **Reading mode** | How a page always begins: marked words are for questions, comments and links. It has no button. |
+| **Edit mode** | The hand marks the page as on paper, with a tool: pen, highlighter, text or eraser. |
+| **Ink** | What the reader put on a page in the edit mode: lines of the pen, highlighted words, typed words. One of them is a stroke. |
 | **Remarks** | All of these together: comments, bridges and ink. |
 | **Marking** | The words that are marked on a page now. They are gone with the next click. A **run** is these words from the first to the last. |
 | **Taken** | What a removal or the eraser took away, exactly as it was, so that it can be put back. |
@@ -38,7 +40,6 @@ The words of this project. Code, documents and pages use them in this sense and 
 | **Pane** | One paper on the screen. There are up to three. |
 | **Gap** | The room that a page opens below a line for a comment. The **cut** says where it opens, the **gutter** is the white between two columns. |
 | **Replaced** | A paper that got another PDF. What the reader had marked moves to the same words in it. What is not there is **lost**: it is kept without a place. |
-| **Extension** | The button in Chrome and Brave that brings the PDF of a page into a project. |
 | **Document** | A file that the reader brings: a PDF, or one of another kind that becomes a PDF. |
 | **Original** | The document of another kind that the PDF of a paper was made from. |
 | **Bring in** | Save a document because of another paper, and link the two. |

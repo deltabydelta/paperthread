@@ -19,12 +19,12 @@ const READABLE = 360;             // pixels: papers beside each other should not
 
 /**
  * `main` is the paper that a link without a paper leads into. `nameOf(path)` gives a short name, `pinned()` the papers that have
- * the places 1 to 3, `several()` says whether the reading has more than one paper. `spots(path)` and `lines(path)` are further
+ * the places 1 to 3, `several()` says whether the reading has more than one paper. `spots(path)` and `ink(path)` are further
  * things on the pages, see pane.js. `pick(link)` is called for a click on evidence, `cite(entries, box)` for one on a citation,
  * `moved()` when something has moved, `opened(pane)` when a paper is shown in a pane, `turned(path)` when another paper is the one
  * in use, `chose()` when the reader has marked words or let them go, `ready()` once.
  */
-export function openPanes({ main, nameOf, pinned, several, spots, lines, pick, cite, moved, opened, turned, chose, ready }) {
+export function openPanes({ main, nameOf, pinned, several, spots, ink, pick, cite, moved, opened, turned, chose, ready }) {
   const room = $("panes"), panes = [], places = new Map();       // places: path -> where the reader was when it was closed
   let filler = null;                     // the pane that a chosen paper goes into: the one that the reader used last by hand
   let focus = null, links = [], active = null, isStarted = false;
@@ -152,7 +152,7 @@ export function openPanes({ main, nameOf, pinned, several, spots, lines, pick, c
   // ---- opening and closing panes
 
   function add(at = panes.length) {
-    const pane = openPane({ spots: allSpots, lines, moved, changed: () => { if (pane === focus) drawBar(); },
+    const pane = openPane({ spots: allSpots, ink, moved, changed: () => { if (pane === focus) drawBar(); },
       chose: () => {
         if (pane.marked()) for (const p of panes) if (p !== pane) p.unmark();        // only one thing is marked at a time
         chose();

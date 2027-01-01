@@ -1,5 +1,6 @@
 // The menu of a right click on a page: for words that the reader has marked, for a linked sentence, or for the paper itself.
 import { ask, isMac, make, sendsWithEnter } from "./common.js";
+import { explain } from "./dictionary.js";
 import { onEscape } from "./escape.js";
 import { floating } from "./floating.js";
 import { showMenu } from "./menu.js";
@@ -34,14 +35,16 @@ function askAbout(marked, { api, name, sent }) {
 /** `helper()` gives the name of the model that is chosen now. */
 export function setUpMarked({ evidence, room, api, helper, sent }) {
   const questionOn = marked => askAbout(marked, { api, name: helper(), sent });
+  const meaningOf = marked => explain(marked, helper(), () => questionOn(marked));
   room.addEventListener("contextmenu", e => {
     const pane = evidence.paneAt(e.clientX, e.clientY);
     if (!pane || e.target.closest(".remark")) return;      // the box of a comment keeps the usual menu
     e.preventDefault();
     const links = pane.spotsAt(e).filter(s => s.menu), ofLinks = links.flatMap(s => s.menu(links.length > 1));
     // a right click on a word that nothing belongs to means this word
-    if (!pane.marked() && !links.length && !document.body.classList.contains("writing")) pane.markWord(e.clientX, e.clientY);
+    if (!pane.marked() && !links.length && !document.body.classList.contains("editing")) pane.markWord(e.clientX, e.clientY);
     const marked = pane.marked(), ofWords = !marked ? [] : [
+      [withKey(/\s/.test(marked.words.trim()) ? "Explain these words" : "Explain this word", "define"), () => meaningOf(marked)],
       [withKey(`Ask ${helper()} about this`, "ask"), () => questionOn(marked)],
       [withKey("Leave a comment", "comment"), () => commentOn(marked)],
       [withKey("Link it to another sentence", "link"), () => linkFrom(marked)],
@@ -51,7 +54,7 @@ export function setUpMarked({ evidence, room, api, helper, sent }) {
     return void showMenu(e, marked && links.length ? [...ofWords, null, ...ofLinks] : [...ofWords, ...ofLinks]);
   });
   onEscape("marked", () => evidence.unmark());
-  for (const [name, act] of Object.entries({ ask: questionOn, comment: commentOn, link: linkFrom, reference: findReference })) {
+  for (const [name, act] of Object.entries({ define: meaningOf, ask: questionOn, comment: commentOn, link: linkFrom, reference: findReference })) {
     onKey(name, () => { const marked = evidence.marked(); return marked ? void act(marked) : false; });
   }
   addEventListener("keydown", e => {        // to copy is always the same key

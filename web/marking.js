@@ -90,7 +90,7 @@ export function openMarking({ scroller, path, at, tallOf, draw, chose }) {
   scroller.addEventListener("dragstart", e => e.preventDefault());     // a link of the PDF would be pulled away
 
   scroller.addEventListener("click", async e => {
-    const place = !pulled && !document.body.classList.contains("writing") && (e.shiftKey ? !!run : e.detail > 1) && e.target.closest(".page") && at(e.clientX, e.clientY);
+    const place = !pulled && (e.shiftKey ? !!run : e.detail > 1) && e.target.closest(".page") && at(e.clientX, e.clientY);
     if (!place) return;
     const of = path(), words = await wordsOf(of, place.n).catch(() => []), i = wordAt(words, place.x, place.y, tallOf(place.n));
     if (i < 0 || of !== path()) return;

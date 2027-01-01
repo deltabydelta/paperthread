@@ -70,14 +70,15 @@
       <span class="tools">
         <span id="where"></span>
         <span class="together"><button type="button" id="smaller" aria-label="Smaller">&minus;</button><button type="button" id="fit">Fit width</button><button type="button" id="larger" aria-label="Larger">+</button></span>
-        <button type="button" id="pen" aria-pressed="false" title="Write on the page. A line from one paper to another links two sentences" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l1-4L14 3l3 3-9 9zM12 5l3 3"/></svg>Pen</button>
-        <button type="button" id="highlights" aria-pressed="true" title="The yellow marks of the notes. Your own marks always stay"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 12.500l5.500-9 4 2.500L11 15H7zM3 17.500h14"/></svg>Highlights</button>
+        <button type="button" id="edit" aria-pressed="false" title="Edit mode: draw, highlight and type on the pages" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l1-4L14 3l3 3-9 9zM12 5l3 3"/></svg>Edit</button>
+        <button type="button" id="highlights" aria-pressed="true" title="The yellow marks of the notes. Your own marks always stay"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 12.500l5.500-9 4 2.500L11 15H7zM3 17.500h14"/></svg>Note marks</button>
         <span class="together arrange" id="arrange" role="group" aria-label="How the papers stand" hidden></span>
         <button type="button" id="references" aria-expanded="false" aria-controls="list" hidden></button>
         <button type="button" id="papers" aria-expanded="false" aria-controls="shelf" hidden></button>
         <button type="button" id="alone" aria-pressed="false" title="All the room for the papers">Hide notes</button>
       </span>
     </div>
+    <div class="bar edit-bar" id="edit-bar" role="toolbar" aria-label="Edit mode" hidden></div>
     <div class="frame">
       <div class="stage">
         <div class="panes" id="panes"></div>

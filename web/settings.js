@@ -1,5 +1,5 @@
-// The window with the settings: the keys of the reader, and the button for Chrome and Brave.
-import { $, ask, button, isMac, make } from "./common.js";
+// The window with the settings: the keys of the reader.
+import { $, button, isMac, make } from "./common.js";
 import { onEscape } from "./escape.js";
 import { closeFloating } from "./floating.js";
 import { isAllowed } from "./keys.js";
@@ -62,37 +62,7 @@ function drawKeys(focused) {
   if (row >= 0) body.querySelectorAll(".cap")[row].focus({ preventScroll: true });
 }
 
-// ---- the button for Chrome and Brave
-
-function drawBrowser() {
-  const where = make("p", { id: "extension-where", hidden: true });
-  const show = Object.assign(button("Show the folder", async () => {
-    try {
-      const { folder } = await ask("/api/extension", {});
-      where.replaceChildren("If dragging does not work, click “Load unpacked” on that page, press Shift, Command and G, and paste this: ", make("code", { textContent: folder }));
-      where.hidden = false;
-    } catch (problem) { told.textContent = problem.message; }
-  }), { id: "extension-folder" });
-  const step = (...parts) => make("li", {}, ...parts);
-  body.replaceChildren(make("p", { textContent: "A button in your browser puts the PDF that you are looking at into one of your projects. You give it to the browser once:" }),
-    make("ol", {}, step(show, " The Finder opens with the folder “extension” in it."),
-      step("In Chrome or Brave, type ", make("b", { textContent: "chrome://extensions" }), " in the address bar and switch on “Developer mode” at the top right."),
-      step("Drag the folder onto that page."),
-      step("Click the piece of a puzzle beside the address bar and pin “Import to Paperthread”.")), where);
-}
-
 // ---- the window
-
-const PARTS = [["keys", "Shortcuts", drawKeys], ["browser", "Chrome and Brave", drawBrowser]];
-const tabs = make("nav", {}, ...PARTS.map(([value, words]) => Object.assign(button(words, () => turnTo(value)), { value })));
-
-function turnTo(part) {
-  stop();
-  told.textContent = "";
-  for (const tab of tabs.children) tab.ariaPressed = String(tab.value === part);
-  PARTS.find(([value]) => value === part)[2]();
-  body.scrollTop = 0;
-}
 
 function close() {
   const was = dialog.open;
@@ -104,11 +74,13 @@ function close() {
 function open() {
   if (dialog.open) return void close();
   closeFloating();
-  turnTo("keys");
+  told.textContent = "";
+  drawKeys();
+  body.scrollTop = 0;
   dialog.showModal();
 }
 
-dialog.append(make("header", {}, make("h2", { textContent: "Settings" }), Object.assign(button("×", close, "close"), { title: "Close the settings", ariaLabel: "Close the settings" })), tabs, body, told);
+dialog.append(make("header", {}, make("h2", { textContent: "Settings" }), Object.assign(button("×", close, "close"), { title: "Close the settings", ariaLabel: "Close the settings" })), body, told);
 dialog.addEventListener("click", e => { if (e.target === dialog) close(); });       // beside it
 dialog.addEventListener("cancel", e => e.preventDefault());                          // Esc has its own order here
 document.body.append(dialog);

@@ -32,14 +32,16 @@ A layer asks only the one above it in this table. When a change needs two layers
 | when helpers start and end | `app/helpers.rs` |
 | the public registers | `app/registers/`, one file for each |
 | getting references in the background | `app/errands.rs` |
-| the built in browser | `app/browser.rs`; its bar in `web/browser.js` |
-| the button in Chrome and Brave | `extension/`: `popup.js` asks, `worker.js` gets the PDF, `find.js` finds it (the app uses it too). The program's side is `app/extension.rs` |
+| the built in browser | `app/browser.rs`, and `app/find.js`, which finds the PDF of a page; its bar in `web/browser.js` |
+| removing what versions up to 0.10.0 put into the folders of Chrome and Brave | `app/disconnect.rs` |
 | speech | `app/speech.rs`, `web/speech.js` |
 | what the pages can ask for | `app/server/`, one file for each area |
 | the reading page | `web/reading.js` puts everything together: `panes.js` (which papers are on the screen, jumps and the way back), `talk.js`, `side.js`, `marked.js` (marked words and the right click), `references/` and `remarks/`; the lines to pull are `divider.js` |
 | one paper on the screen | `web/pane.js` draws it with its marks and gaps, `web/pdfs.js` opens each PDF once |
 | where a page opens for a comment | `web/gaps.js`. Measure it with `tools/cuts.mjs` before and after a change |
 | comments, bridges, ink | the form in `core/remarks.rs`, the pages in `web/remarks/`, one file for each |
+| the edit mode | `web/remarks/edit.js` (its line of tools, and what the hand does), `pen.js` (pen and eraser), `typed.js`; `web/pane.js` draws the marks. A new tool is one row in `TOOLS`; a new kind of mark is also one in `Drawn`, a new color one in `Color` (both in `core/remarks.rs`) and one in `reading.css` |
+| the dictionary | `core/dictionary.rs` looks up, `web/dictionary.js` shows the card, `tools/pack_dictionary.py` makes `third_party/dictionary/words.zip` |
 | the answer of the helper to a comment | a note without a place of its own: `Library::answer` in `core/remarks.rs` checks it like a note, the helper's rules for it are in `guide/pages.md`, `web/remarks/answers.js` shows it |
 | undo and redo | each arm in `app/server/remarks.rs` answers with the order that takes it back; the two lists are in `web/remarks/state.js`, the arrows in `history.js` |
 | marking words | `web/marking.js` (the hand), `web/words.js` (which words). Measure it with `tools/drags.mjs` before and after a change |
@@ -77,7 +79,8 @@ libraries must open for ever. Say in `design.md` what it holds.
 ## How to know that it works
 
 ```bash
-tools/check.sh                  # everything below, before each commit
+tools/check.sh                  # everything but the checks in a browser, before each commit
+BROWSER_TESTS=yes tools/check_browser.sh   # starts Chrome; only where you may do that, see below
 python tools/browser.py         # the built in browser in the real window, hidden; needs a Mac with a screen
 tools/release_mac.sh a.pdf      # the packed app opens a PDF and a Word file; its signature brings rules of its own
 ```
@@ -86,28 +89,16 @@ A packed Mac app is held to rules that a plain build never meets: what it may lo
 microphone. To try the browser under these rules, put the debug build into a copy of the packed app, sign it again as
 the release does, and run `PAPERTHREAD=<that copy>/Contents/MacOS/paperthread python tools/browser.py http://example.com`.
 
-`check.sh` runs the format, the lints, all Rust tests, the layout of the map, the cuts for comments, the words of a drag and the pages in a browser without a
-window. `tools/trial.mjs` holds what the page checks share. On a Mac it also runs `tools/webkit.mjs`: the app draws with WebKit, which behaves unlike Chrome in some places. What
-only WebKit shows gets its check there. `tools/extension.mjs` tries the extension in Chrome and in Brave, with folders of its own. Give a list in a check more rows than fit on the screen, or nothing in it can jump. The tests start the real program and speak to it as a person would. Services from outside are stood in for by
+`check.sh` runs the format, the lints, all Rust tests, the layout of the map, the cuts for comments, and the words of a drag. It starts no
+browser. `tools/check_browser.sh` has the checks of the pages, which start Chrome without a window. Run it
+after a large change of the pages, and never on a computer of an employer: security software
+takes a browser that a program starts for an attack. `tools/allowed.mjs` refuses it without BROWSER_TESTS=yes, and always where the file
+`.claude/no-browser-tests` lies. `tools/trial.mjs` holds what the page checks share. On a Mac `check.sh` also runs `tools/webkit.mjs`: the app draws with WebKit, which behaves unlike Chrome in some places. What
+only WebKit shows gets its check there. Give a list in a check more rows than fit on the screen, or nothing in it can jump. The tests start the real program and speak to it as a person would. Services from outside are stood in for by
 small servers in the tests, so no test needs the internet and none sends anything out.
 
 After a change in `core/references.rs`, read a folder of real papers again and compare the counts: there are more ways to
 print a list of references than any test holds.
-
-## The button for Chrome and Brave
-
-The app carries `extension/` among its resources, and the settings show it to the reader, who loads it into the browser by hand.
-`release_mac.sh` lets both browsers load it from the packed app and then looks at the signature again.
-
-`tools/pack_extension.sh` makes the file for the store, `target/extension.zip`. The texts, the reasons for the rights and the
-pictures for the store are in `docs/store/`. A new version needs a higher number in `extension/manifest.json`, and the store looks
-at it again before it goes out.
-
-The browser knows an extension by its id, which comes from a key. `manifest.json` holds the public key, so that the folder has the
-same id on every computer. `EXTENSIONS` in `app/extension.rs` names the ids that may speak with the program. The store makes a key of
-its own at the first upload: copy it from the tab "Package", "View public key", into `manifest.json`, and put its id first in
-`EXTENSIONS`. A test compares the two. An app that is older than this change does not let the extension of the store in, so the app
-has to be public first.
 
 ## Parts from outside
 
@@ -118,6 +109,7 @@ has to be public first.
 | PDFium | `tools/fetch_pdfium.sh`, with a checksum | compare with `tools/referee.py` before and after |
 | PDF.js | `web/vendor/pdfjs` | the page checks hold what we use of it |
 | Whisper and Silero | `tools/fetch_whisper.sh`, with a checksum | the comparison in `design.md` |
+| ECDICT, Open English WordNet | `tools/fetch_dictionary.sh`, with checksums | `cargo test --test dictionary`, then look up some words with `paperthread define` |
 | Claude Code, Codex, Gemini CLI, Ollama | on the reader's computer | their options are in `PRESETS` and `local.rs` only |
 
 The built in browser needs two views in one window, which Tauri keeps behind its feature `unstable`. That name means that

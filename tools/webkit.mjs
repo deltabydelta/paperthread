@@ -91,7 +91,7 @@ try {
     const [, before] = place("Then the pump was set");
     await mark("thin tubes held");
     hand({ key: "i", command: true });
-    const box = await until(() => document.querySelector(".remark textarea"));
+    const box = await until(() => document.activeElement.matches(".remark textarea") && document.activeElement);
     box.value = "So the thin ones decide."; box.dispatchEvent(new Event("input", { bubbles: true }));
     hand({ key: "\\r", command: true });
     await until(() => document.querySelector(".remark-words") && !document.querySelector(".remark[data-writing]") && document.querySelector(".composed"));
@@ -102,7 +102,7 @@ try {
     window.good = after - before > gap.height && line.top > gap.bottom && ink(line.left, line.top, line.right, line.bottom) > 50 && ink(gap.left, gap.top, gap.right, gap.bottom) === 0;`, `window.good`);
   check("the pen writes on the page, and Command+Z takes the line back", `/read/${read}`, NO_FILE, `${HANDS}
     await until(() => span("Nobody had measured") && document.querySelector(".composed"));
-    document.querySelector("#pen").click();
+    document.querySelector("#edit").click();
     const [x, , , y] = place("Nobody had measured");
     const draw = async down => { hand({ mouse: "down", x, y: y + down }); for (const d of [20, 60, 100, 140]) { await wait(30); hand({ mouse: "move", x: x + d, y: y + down }); } await wait(30); hand({ mouse: "up", x: x + 140, y: y + down }); };
     const lines = n => until(() => document.querySelectorAll(".ink path").length === n && !document.querySelector("#hand path"));
@@ -112,6 +112,24 @@ try {
     await lines(1);
     const line = document.querySelector(".ink path").getBoundingClientRect();
     window.good = Math.abs(line.top - y - 2) < 4 && !document.querySelector(".marking");`, `window.good`);
+  check("the highlighter colors words, and words can be typed on the page", `/read/${read}`, NO_FILE, `${HANDS}
+    await until(() => span("Nobody had measured") && document.querySelector(".composed"));
+    document.querySelector("#edit").click();
+    const take = name => document.querySelector('#edit-bar button[aria-label="' + name + '"]').click();
+    take("Highlighter");
+    const row = span("Nobody had measured").getBoundingClientRect(), y = (row.top + row.bottom) / 2;
+    hand({ mouse: "down", x: row.left + 2, y }); for (const x of [row.left + 40, row.left + 90, row.right - 2]) { await wait(30); hand({ mouse: "move", x, y }); } await wait(30); hand({ mouse: "up", x: row.right - 2, y });
+    await until(() => document.querySelector(".felts i") && !document.querySelector(".marking i"));
+    const felt = document.querySelector(".felts i").getBoundingClientRect(), isOnWords = Math.abs(felt.left - row.left) < 5 && Math.abs(felt.right - row.right) < 8 && felt.top < y && felt.bottom > y;
+    take("Text");
+    const x = row.left + 40, down = row.bottom + 90;
+    hand({ mouse: "down", x, y: down }); await wait(30); hand({ mouse: "up", x, y: down });
+    await until(() => document.activeElement.matches(".typing textarea"));
+    document.activeElement.value = "Ask the lab"; document.activeElement.dispatchEvent(new Event("input", { bubbles: true }));
+    hand({ key: "\\r" });
+    await until(() => document.querySelector(".typed") && !document.querySelector(".typing"));
+    const typed = document.querySelector(".typed").getBoundingClientRect();
+    window.good = isOnWords && Math.abs(typed.left - x) < 4 && typed.top < down && typed.bottom > down && typed.width > 40;`, `window.good`);
   const two = run("open", dirname(paper("Two trees/Alpha 2001", ...lines)), "--no-window").match(/projects\/\S+/)[0];
   run("open", paper("Beta 2002", ...lines.map(l => l + " So they say.")), "--no-window");
   check("the knob links two papers that stand side by side", `/read/${two}`, NO_FILE, `${HANDS}

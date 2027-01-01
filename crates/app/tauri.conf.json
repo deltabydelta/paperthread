@@ -9,7 +9,7 @@
     "shortDescription": "Read papers and grow your own map of ideas",
     "resources": {
       "../../THIRD_PARTY.txt": "THIRD_PARTY.txt",
-      "../../extension/": "extension/",
+      "../../third_party/dictionary/words.zip": "dictionary/words.zip",
       "../../third_party/whisper/whisper.bin": "whisper/whisper.bin",
       "../../third_party/whisper/silence.bin": "whisper/silence.bin"
     },

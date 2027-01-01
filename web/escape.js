@@ -2,7 +2,7 @@
 import { button } from "./common.js";
 
 /** What can be cancelled, in this order. "box" is not a name to use: there the box in which the reader writes has its turn. */
-const ORDER = ["key", "sheet", "waiting", "box", "words", "marked", "pen", "chosen"];
+const ORDER = ["key", "sheet", "waiting", "box", "words", "marked", "edit", "chosen"];
 const BOX = ORDER.indexOf("box"), ways = [];
 
 /** Not the Esc that only gives up a word while writing Chinese. WebKit marks that one with the old key code 229 alone. */

@@ -1,6 +1,7 @@
-//! What a helper learns about the pages: the reader's comments, the sentences they linked, and what they wrote by hand.
+//! What a helper learns about the pages: the reader's comments, the sentences they linked, and the marks of the edit mode.
 use super::{Desk, counted};
 use paperthread_core::notes::Verdict;
+use paperthread_core::remarks::{Drawn, Inked};
 use paperthread_core::talk::Passage;
 use paperthread_core::text::list;
 use paperthread_core::{Reading, Result, store};
@@ -41,7 +42,18 @@ impl Desk {
                 let _ =
                     writeln!(out, "- They put another PDF{of} in place of the old one. It has {long}. Read it again.");
             }
-            let pages: BTreeSet<usize> = paper.ink()?.iter().filter(|s| counts(&s.at)).map(|s| s.stroke.page).collect();
+            let mut pages = BTreeSet::new();
+            for Inked { stroke, lost, .. } in paper.ink()?.iter().filter(|s| counts(&s.at)) {
+                let place = format!("{}{}", page(&paper.path(), stroke.page), gone(lost.is_some()));
+                let _ = match &stroke.drawn {
+                    Drawn::Words { text, .. } => writeln!(out, "- They highlighted, on {place}: \"{text}\""),
+                    Drawn::Typed { typed, .. } => writeln!(out, "- They typed on {place}: {typed}"),
+                    Drawn::Line { .. } => {
+                        pages.insert(stroke.page);
+                        Ok(())
+                    }
+                };
+            }
             if !pages.is_empty() {
                 let _ = writeln!(out, "- They wrote by hand on page {}{of}. `picture` shows it.", list(&pages));
             }
@@ -59,5 +71,6 @@ impl Desk {
 
 /// The lines of the pen on one page.
 pub(super) fn pen_on(reading: &Reading, page: usize) -> Result<Vec<Vec<[f32; 2]>>> {
-    Ok(reading.ink()?.into_iter().filter(|s| s.stroke.page == page).map(|s| s.stroke.points).collect())
+    let on_page = reading.ink()?.into_iter().filter(|s| s.stroke.page == page);
+    Ok(on_page.filter_map(|s| if let Drawn::Line { points } = s.stroke.drawn { Some(points) } else { None }).collect())
 }

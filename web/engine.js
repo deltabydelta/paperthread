@@ -36,7 +36,7 @@ function draw(engine, asking = !!engine.service && !engine.local.some(m => m.cho
   $("engine").replaceChildren(make("label", { htmlFor: "engine-choice", textContent: "Who helps you" }), choice,
     ...(asking ? [serviceForm(service, choose)] : []),
     make("small", { textContent: "The helper reads the paper and your words, so they go to the company that runs it. "
-      + "A model on this computer keeps them here and needs no internet." }));
+      + "A model on this computer keeps them here and needs no internet. Keep patient data, unpublished work and confidential documents out of Paperthread." }));
 }
 
 function serviceForm(service, choose) {

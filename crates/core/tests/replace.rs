@@ -3,7 +3,7 @@ mod common;
 use common::*;
 use paperthread_core::Reading;
 use paperthread_core::notes::Link;
-use paperthread_core::remarks::Stroke;
+use paperthread_core::remarks::{Color, Drawn, Stroke};
 use paperthread_core::talk::Passage;
 use serde_json::json;
 
@@ -63,7 +63,14 @@ fn everything_on_the_pages_moves_to_the_new_pdf_and_comes_back() {
     let there = marked(&other, "Narrow tubes hold most of the resistance", 1);
     desk.library.bridge(&there, &marked(&paper, PRESSURE, 1)).unwrap();
     // a ring around "Mean 20 30", which stands at 480 points from the bottom
-    paper.write(vec![Stroke { page: 1, points: vec![[0.08, 0.38], [0.2, 0.41]] }]).unwrap();
+    paper.write(vec![Stroke::line(1, vec![[0.08, 0.38], [0.2, 0.41]])]).unwrap();
+    // the same words under the highlighter, a sentence that the new PDF does not have, and typed words beside the ring
+    let felt = |words: &str| {
+        let place = marked(&paper, words, 1);
+        Stroke { page: 1, drawn: Drawn::Words { text: place.text, rects: place.rects }, color: Some(Color::Green) }
+    };
+    let typed = Drawn::Typed { typed: "too low?".into(), points: vec![[0.2, 0.4]] };
+    paper.write(vec![felt(PRESSURE), felt(FLOW), Stroke { page: 1, drawn: typed, color: None }]).unwrap();
     project.talk().ask("Is that right?", Some(marked(&paper, PRESSURE, 1)), None).unwrap();
     paper.put_place(1, marked(&paper, PRESSURE, 1).rects, PRESSURE, "Smith 2020").unwrap();
 
@@ -71,8 +78,8 @@ fn everything_on_the_pages_moves_to_the_new_pdf_and_comes_back() {
     let (moved, lost) = desk.library.replace_pdf(&paper, &full(), "full text.pdf").unwrap();
     assert_eq!(
         (moved, lost),
-        (10, 3),
-        "only the sentence about the flow is gone, from a note, a comment and an answer"
+        (12, 4),
+        "only the sentence about the flow is gone, from a note, a comment, an answer and the highlighter"
     );
 
     let paper = desk.library.find(&paper.path()).unwrap();
@@ -101,8 +108,15 @@ fn everything_on_the_pages_moves_to_the_new_pdf_and_comes_back() {
     assert_eq!(comments[0].place.rects, pressure.rects);
     let end = other.remarks().unwrap().bridges[0].to.clone();
     assert_eq!((end.page, end.rects), (2, pressure.rects.clone()));
-    let ink = &paper.ink().unwrap()[0];
-    assert!(ink.stroke.page == 2 && near(ink.stroke.points[0][1], 0.38 + 30.0 / 800.0), "{ink:?}");
+    let ink = paper.ink().unwrap();
+    let Drawn::Line { points } = &ink[0].stroke.drawn else { panic!("{ink:?}") };
+    assert!(ink[0].stroke.page == 2 && near(points[0][1], 0.38 + 30.0 / 800.0), "{ink:?}");
+    assert!(
+        matches!(&ink[1].stroke, Stroke { page: 2, drawn: Drawn::Words { rects, .. }, .. } if *rects == pressure.rects)
+    );
+    assert!(ink[1].lost.is_none() && ink[2].lost.is_some(), "{ink:?}");
+    let Drawn::Typed { points, .. } = &ink[3].stroke.drawn else { panic!("{ink:?}") };
+    assert!(ink[3].stroke.page == 2 && near(points[0][1], 0.4 + 30.0 / 800.0), "{ink:?}");
     let about = project.talk().messages().unwrap()[0].about.clone().unwrap();
     assert_eq!((about.page, about.rects), (2, pressure.rects));
     assert_eq!(desk.library.references(&paper).unwrap().places[0].page, 2);

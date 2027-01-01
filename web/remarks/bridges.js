@@ -177,7 +177,7 @@ function pull(e, marked) {
 
 /** The knob stands beside the marked words, while there is something to link them with. */
 export function placeKnob() {
-  const marked = several() && !from && !document.body.classList.contains("writing") ? evidence.marked() : null;
+  const marked = several() && !from ? evidence.marked() : null;
   knob.hidden = !marked;
   if (marked) Object.assign(knob.style, { left: `${Math.min(marked.end.x + 4, innerWidth - 30)}px`, top: `${marked.end.y - 6}px` });
 }

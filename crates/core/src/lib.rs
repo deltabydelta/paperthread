@@ -5,6 +5,7 @@
 
 pub mod cited;
 pub mod convert;
+pub mod dictionary;
 pub mod engine;
 pub mod error;
 pub mod ideas;

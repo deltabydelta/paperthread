@@ -187,7 +187,7 @@ await trial(async ({ page, run, check, home, folderOf, base, mouse, pull, press,
   // ---------------------------------------------------------------- the pen
   await sleep(500);
   const under = await boxOf("The tree had nine orders");
-  await page.click("#pen");
+  await page.click("#edit");
   await sleep(200);
   check("the page stays where it is when the pen is taken", Math.abs((await boxOf("The tree had nine orders"))[1] - under[1]) < 1);
   await pull([under[0], under[3] + 2], [under[0] + 60, under[3] + 4], [under[0] + 150, under[3] + 2]);
@@ -205,18 +205,103 @@ await trial(async ({ page, run, check, home, folderOf, base, mouse, pull, press,
   await page.click("#undo");
   await page.click("#undo");
   await page.until("the one line", `document.querySelectorAll(".ink path").length === 1`);
-  await page.click("#pen");
+  await page.click("#edit");
   const before = await inkTop(), shiftOf = async () => (await boxOf("The tree had nine orders"))[3] - under[3];
   await page.js(`[...document.querySelectorAll(".remark")].find(r => r.textContent.includes("thin ones")).querySelectorAll(".remark-tools button")[1].click()`);
   await sleep(400);
   check("ink moves with the words when a gap closes", Math.abs(await inkTop() - before - await shiftOf()) < 2 && await shiftOf() < -5);
-  await page.click("#pen");
-  await page.js(`[...document.querySelectorAll(".pen-tools button")].find(b => b.textContent === "Eraser").click()`);
+  await page.click("#edit");
+  await page.js(`[...document.querySelectorAll("#edit-bar button")].find(b => b.textContent === "Eraser").click()`);
   const now = await boxOf("The tree had nine orders");
   await pull([now[0] + 60, now[3] - 12], [now[0] + 60, now[3] + 14]);
   await page.until("no line", `document.querySelectorAll(".ink path").length === 0`);
   check("the eraser takes a line away", true);
-  await page.click("#pen");
+  await page.click("#edit");
+
+  // ---------------------------------------------------------------- the other tools of the edit mode
+  const has = (selector, n) => `document.querySelectorAll(${JSON.stringify(selector)}).length === ${n}`;
+  const sweep = async words => { const [x0, y0, x1, y1] = await boxOf(words), y = (y0 + y1) / 2; await pull([x0 + 2, y], [(x0 + x1) / 2, y], [x1 - 2, y]); };
+  const take = name => page.js(`[...document.querySelectorAll("#edit-bar button")].find(b => (b.ariaLabel ?? b.textContent) === ${JSON.stringify(name)}).click()`);
+  const rectOf = (selector, n = 0) => page.js(`const b = document.querySelectorAll(${JSON.stringify(selector)})[${n}].getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]`);
+  const [remarksBefore, rowBefore] = [await page.js(`return document.querySelectorAll(".remark").length`), await boxOf("Nobody had measured")];
+  await page.click("#edit");
+  const [barLeft, barTop, barRight] = await rectOf("#edit-bar"), [mainLeft, , mainRight, mainBottom] = await rectOf(".paper > .bar");
+  check("the edit mode has a line of its own below the bar", Math.abs(barTop - mainBottom) < 1.5 && barLeft === mainLeft && barRight === mainRight
+    && await page.js(`return [...document.querySelectorAll("#edit-bar .together button")].map(b => b.textContent).join()`) === "Pen,Highlighter,Text,Eraser");
+  await page.size(900, 900);
+  await sleep(300);
+  check("in a narrow pane everything of it can still be reached", await page.js(`const bar = document.querySelector("#edit-bar"), end = bar.getBoundingClientRect().right; return bar.getBoundingClientRect().width < 560 && [...bar.querySelectorAll("button")].every(b => b.getBoundingClientRect().right <= end && b.getBoundingClientRect().width > 20)`));
+  await page.picture("p4a-narrow");
+  await page.size(1440, 900);
+  await sleep(300);
+  await take("Highlighter");
+  await sweep("Nobody had measured");
+  await page.until("highlighted words", `${has(".felts i", 1)} && !document.querySelector(".marking i")`);
+  const felt = await rectOf(".felts i"), words = await boxOf("Nobody had measured");
+  check("the highlighter colors the words that the hand went over", Math.abs(felt[0] - words[0]) < 4 && Math.abs(felt[2] - words[2]) < 6 && felt[1] < (words[1] + words[3]) / 2 && felt[3] > (words[1] + words[3]) / 2);
+  check("it leaves no comment, no link and no question behind", await page.js(`return document.querySelectorAll(".remark").length`) === remarksBefore && await page.js(`return !document.querySelector(".menu:not([hidden])") && [...document.querySelectorAll(".knob")].every(k => k.hidden)`));
+  await take("Pink");
+  await sweep("We therefore cannot say");
+  await page.until("a second highlight", has(".felts i", 2));
+  const colorOf = (selector, n = 0) => page.js(`return getComputedStyle(document.querySelectorAll(${JSON.stringify(selector)})[${n}]).backgroundColor`);
+  check("the reader chooses the color", await colorOf(".felts i", 0) !== await colorOf(".felts i", 1));
+  await page.click("#undo");
+  await page.until("one highlight", has(".felts i", 1));
+  await page.click("#redo");
+  await page.until("both highlights", has(".felts i", 2));
+
+  await take("Text");
+  await take("Red");
+  const free = [words[0] + 30, (await boxOf("This line goes over both"))[3] + 60];
+  await pressAt(...free);
+  await page.until("a box on the page", `document.activeElement.matches(".typing textarea")`);
+  await write("Ask the lab");
+  await type("Enter", SHIFT);
+  await write("about the glass");
+  await page.picture("p4b-edit");
+  await type("Enter");
+  await page.until("typed words", `${has(".typed", 1)} && ${has(".typing", 0)}`);
+  const typed = await rectOf(".typed");
+  check("words can be typed where the reader clicks", await page.js(`return document.querySelector(".typed").textContent`) === "Ask the lab\nabout the glass" && Math.abs(typed[0] - free[0]) < 3 && typed[1] < free[1] && typed[3] > free[1]);
+  await pressAt(typed[0] + 10, typed[1] + 8);
+  await page.until("the box with the words", `document.activeElement.matches(".typing textarea") && document.activeElement.value.startsWith("Ask the lab")`);
+  await type("Escape");
+  check("Esc leaves typed words as they were, and the edit mode stays", await page.js(`return ${has(".typing", 0)} && !document.querySelector(".typed").hidden && document.body.classList.contains("editing")`));
+  await pressAt(typed[0] + 10, typed[1] + 8);
+  await page.js(`document.activeElement.value = "Ask Kim"`);
+  await pressAt(free[0] + 200, free[1] + 60);
+  await page.until("the other words", `document.querySelector(".typed")?.textContent === "Ask Kim" && ${has(".typing", 0)}`);
+  check("a click beside the box saves it, and opens no other", true);
+  await page.click("#undo");
+  await page.until("the words before", `document.querySelector(".typed").textContent.startsWith("Ask the lab")`);
+  await page.picture("p4c-marks");
+  check("the helper is told what was highlighted and typed", ["They highlighted, on", "They typed on"].every(t => run(["notes", paper]).includes(t)));
+
+  await take("Eraser");
+  await pull([typed[0] + 5, typed[1] - 4], [typed[0] + 8, typed[3] + 4]);
+  await page.until("no typed words", has(".typed", 0));
+  await pull([words[0] + 30, words[1] - 4], [words[0] + 30, words[3] + 4]);
+  await page.until("one highlight less", has(".felts i", 1));
+  check("the eraser takes highlights and typed words away", true);
+  await take("Done");
+  check("Done ends the edit mode, and the page is where it was", await page.js(`return document.querySelector("#edit-bar").hidden`) && Math.abs((await boxOf("Nobody had measured"))[1] - rowBefore[1]) < 1);
+  await mark("measured this before");
+  await sleep(300);
+  check("in the reading mode marked words are only marked", await page.js(`return ${has(".felts i", 1)} && !!document.querySelector(".marking i")`));
+  await type("h");
+  await page.until("words highlighted with a key", `${has(".felts i", 2)} && !document.querySelector(".marking i")`);
+  check("the key H highlights them at once, without the edit mode", await page.js(`return !document.body.classList.contains("editing")`));
+  await page.click("#undo");
+  await page.until("the highlight is gone", has(".felts i", 1));
+  await type("h");
+  const isTaken = await page.js(`return document.body.classList.contains("editing") && document.body.dataset.tool === "highlighter"`);
+  await sweep("We therefore cannot say");
+  await page.until("a highlight over the other", has(".felts i", 2));
+  await take("Eraser");
+  await sweep("We therefore cannot say");
+  await page.until("both are gone", has(".felts i", 0));
+  check("without marked words the key takes the highlighter", isTaken);
+  await type("Escape");
 
   // ---------------------------------------------------------------- another PDF for the paper
   const full = pdf([columns(40, "The full text, with a page more than before"), sentences("Tree", 1), sentences("Appendix", 2)]);
@@ -283,11 +368,11 @@ await trial(async ({ page, run, check, home, folderOf, base, mouse, pull, press,
   await type("z", COMMAND);
   await page.until("two lines", lines(2));
   // with the pen
-  await page.click("#pen");
+  await page.click("#edit");
   await pull(await word(0, "sentence number 15 "), await word(0, "sentence number 14 "), await word(1, "sentence number 14 "), await word(1, "sentence number 16 "));
   await page.until("a third line", lines(3));
   check("a line of the pen from paper to paper links, and leaves no ink", await page.js(`return document.querySelectorAll(".ink path").length`) === 0);
-  await page.click("#pen");
+  await page.click("#edit");
 
   // taking a link away, and taking that back
   const says = text => `document.querySelector("#says").textContent.includes(${JSON.stringify(text)})`, disabled = id => page.js(`return document.querySelector("#${id}").disabled`);
@@ -356,14 +441,14 @@ await trial(async ({ page, run, check, home, folderOf, base, mouse, pull, press,
   check("Esc gives up a link that is being pulled, and the words stay marked", isGone && await isMarked() && await page.js(`return ${lines(3)} && document.querySelectorAll(".both-ends").length === 3 && !document.querySelector("#hand .rope")`));
   await type("Escape");
   check("the next Esc lets the words go", !await isMarked());
-  await page.click("#pen");
+  await page.click("#edit");
   await hold(await sentence(0, 17), await sentence(0, 18));
   await page.until("a line of the pen", `document.querySelector("#hand .trail")?.getAttribute("d")`);
   await type("Escape");
   await letGo(await sentence(0, 19), await sentence(0, 20));
-  check("Esc drops the line that the pen is drawing, and the pen stays", await page.js(`return !document.querySelector(".ink path") && !document.querySelector("#hand .trail") && document.body.classList.contains("writing")`));
+  check("Esc drops the line that the pen is drawing, and the pen stays", await page.js(`return !document.querySelector(".ink path") && !document.querySelector("#hand .trail") && document.body.classList.contains("editing")`));
   await type("Escape");
-  check("the next Esc puts the pen away", await page.js(`return !document.body.classList.contains("writing")`));
+  check("the next Esc puts the pen away", await page.js(`return !document.body.classList.contains("editing")`));
 
   // keys for what the buttons do
   const showsNow = () => page.js(`return document.querySelector("#side").dataset.shows + (document.querySelector("#desk").classList.contains("alone") ? " alone" : "")`), seenNow = [];
@@ -372,13 +457,13 @@ await trial(async ({ page, run, check, home, folderOf, base, mouse, pull, press,
   await type("k", COMMAND);
   await write("j and d are letters here");
   await type("d");
-  check("in a box plain keys are only letters", await page.js(`return document.activeElement.id === "words" && document.activeElement.value.startsWith("j and d") && !document.body.classList.contains("writing")`));
+  check("in a box plain keys are only letters", await page.js(`return document.activeElement.id === "words" && document.activeElement.value.startsWith("j and d") && !document.body.classList.contains("editing")`));
   await type("d", COMMAND);
-  const isPen = await page.js(`return document.body.classList.contains("writing")`);
+  const isPen = await page.js(`return document.body.classList.contains("editing")`);
   await type("d", COMMAND);
-  check("Command and D takes the pen and puts it away", isPen && await page.js(`return !document.body.classList.contains("writing")`));
+  check("Command and D takes the pen and puts it away", isPen && await page.js(`return !document.body.classList.contains("editing")`));
   await page.js(`const w = document.querySelector("#words"); w.value = ""; w.dispatchEvent(new Event("input")); w.blur()`);
-  check("the title of a button names its key", await page.js(`return document.querySelector("#pen").title.endsWith(${JSON.stringify(process.platform === "darwin" ? "(⌘D)" : "(Ctrl+D)")})`));
+  check("the title of a button names its key", await page.js(`return document.querySelector("#edit").title.endsWith(${JSON.stringify(process.platform === "darwin" ? "(⌘D)" : "(Ctrl+D)")})`));
 
   // the main source, a jump, and the way back
   const scrollOf = n => page.js(`return document.querySelectorAll(".pane .scroller")[${n}].scrollTop`), scroll = (n, to) => page.js(`document.querySelectorAll(".pane .scroller")[${n}].scrollTop = ${to}`);

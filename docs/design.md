@@ -94,8 +94,17 @@ used while the rules were written.
 the page remembers where every paper stood before the first jump, and one button brings all of it back. A link never takes
 the place of the main source or of the paper that it starts from.
 
-**A pen is a mode.** A drag with three fingers reaches the program as an ordinary drag, which marks words. So there is a button for
-the pen. A line that ends in another paper is meant as a link, and leaves no ink.
+**Reading is how a page begins, editing is a mode.** A drag can mean two things: "I want to ask, comment or link these words", or
+"color this". A drag with three fingers for the pen also reaches the program as an ordinary drag. So the page has two states. In
+the reading mode, which needs no button, marked words are for questions, comments and links. In the edit mode the hand does what the
+chosen tool does, and nothing else. Its tools have a line of their own, so nobody has to guess in which state the page is. Yellow
+belongs to the notes and blue to the marking, so the highlighter has neither. A line of the pen that ends in another paper is meant
+as a link, and leaves no ink.
+
+**A dictionary before the model.** Who looks up a word wants the answer at once, also in a train, and for free. So the program
+brings ECDICT (English to Chinese) and Open English WordNet along, 28 MB packed. Measured on 2026-12-30: they know 89.5 % of the words
+that stand at least five times in 74 papers, and most of the others are names. For a sentence, or for what a word means in this paper, the card hands the words
+on to the helper.
 
 **Another PDF for the same paper.** The reader often has the abstract first and the full text later. Quotes, comments and ends
 of bridges are looked up by their words in the new PDF. Boxes and ink have no words, so they go where the words around them
@@ -146,17 +155,18 @@ The reader goes there in the built in browser, with their own login where one is
 click. The page itself hands the file over, because a download by the system comes without the cookies of the login.
 That browser has a store of its own, sees nothing of this program, and cannot open its pages.
 
-**The button in Chrome and Brave starts the program itself.** The browser calls this native messaging: it starts `paperthread`,
-and the two speak over standard input and output. A web address on this computer would have been the other way, but then every
-page of the web could knock at it, and the window would have to be open. The browser lets only our extension in. The app writes
-down at each start where it is, in a small file in the folder of the browser, because the browser looks there and nowhere else.
+**The program leaves Chrome and Brave alone.** From 0.8.0 to 0.10.0 there was a button for both browsers. The browser started the program for
+it (native messaging), and for that the app wrote a small file into the folders of both browsers at every start. A file that appears by
+itself in the folder of a browser is what unwanted programs do, and security software can raise an alarm about it. So on 2027-01-01 the owner
+took the button out of the app. `app/disconnect.rs` only removes the file that the earlier versions wrote.
 
-The extension asks for three rights: to look at the page when it is pressed, to run its few lines there, and to speak with this
-program. It has no right to read other pages. The page fetches its own PDF, so the login counts. A page may not fetch from another
-site, and in place of a right to read all sites the reader opens the PDF and presses the button there. The owner works in this way
-anyway: open the PDF, then press. The extension and the built in browser find the PDF with the same script, `extension/find.js`.
+Four ways to get a PDF from the browser were compared on that day. Mendeley's importer needs an account and a server on the web. Zotero's
+connector speaks to a server on the computer, and its own documentation says that any web page can send requests there. Native messaging
+needs the file. The fourth way is a button that only downloads the PDF, with the login of the reader (`chrome.downloads`), and the app takes
+it from the folder of downloads. It needs no file in the folder of a browser, and the browser starts nothing. If the button comes back, it
+comes back in this way, as an extension of its own from the Chrome Web Store.
 
-**A PDF from a tab gets its title from its first page.** A tab with a PDF often knows only a number. `core/title.rs` takes the
+**A PDF without a name can get its title from its first page.** The name of a downloaded PDF is often only a number. `core/title.rs` takes the
 title that the file gives itself when the page has the same words, or else the largest letters. Tried on 2026-12-30 with 43
 papers: 41 titles were right, one had letters that the file itself garbles, and one page prints its title no larger than its
 text. That paper keeps the name of its file.
@@ -173,7 +183,7 @@ line always means something.
 
 **Plain files.** `papers/<name>/` holds `paper.pdf`, `reading.json`, `notes.json`, `talk.jsonl`, `sources.json` and
 `cited.json` (the references that were looked up, the links to other papers, the papers that lie beside it, and the places 1 to 3).
-`remarks.json` holds the comments and bridges of a paper, `ink.json` what was drawn on it, and `remarks.md` is the page for people. `replaced-1.pdf` and so on are PDFs that it had before.
+`remarks.json` holds the comments and bridges of a paper, `ink.json` what was drawn, highlighted and typed on it, and `remarks.md` is the page for people. `replaced-1.pdf` and so on are PDFs that it had before.
 A paper that was made from another kind of file has that file as `original.docx`, `original.md` and so on.
 `projects/<name>/` holds the same without `paper.pdf`, and its `cited.json` names its papers.
 `ideas/<name>.json` holds an idea. Beside them the program writes Markdown for people and for other programs. The same
@@ -191,7 +201,6 @@ only when there are words or when the time is over. A new helper reads the notes
 | Key of a service | your account's settings folder, mode 600, sent only over https or to this computer |
 | Titles of sources | Crossref and the address of the source, to check that it exists |
 | References that you look up | the registers get the words of the reference, nothing about you |
-| A PDF from Chrome or Brave | from the page to this program, on the same computer |
 | Sites in the built in browser | the sites themselves, as in any browser |
 
 ## Tests
@@ -205,7 +214,6 @@ only when there are words or when the time is over. A new helper reads the notes
 | What a reader does with papers: comments, links, pen, places | `node tools/papers.mjs [folder for pictures]` |
 | Nothing moves under the hand: column, bar, panes, panel of references | `node tools/steady.mjs [folder for pictures]` |
 | The same in the engine of the Mac app | `node tools/webkit.mjs [folder for pictures]` |
-| The extension in Chrome and in Brave | `node tools/extension.mjs [folder for pictures]` |
 | The cuts for comments on real papers | `node tools/cuts.mjs <folder with PDFs>` |
 | Marking words on real papers | `node tools/drags.mjs <folder with PDFs> [page]` |
 | The built in browser in the hidden window | `python tools/browser.py [address of a page]` |

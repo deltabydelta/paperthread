@@ -2,7 +2,7 @@
 use crate::ideas::Idea;
 use crate::notes::{Kind, Link, Note, Source, Verdict};
 use crate::reading::{Info, Shelf};
-use crate::remarks::Remarks;
+use crate::remarks::{Drawn, Inked, Remarks};
 use crate::talk::{Message, Who};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -70,7 +70,7 @@ fn other_paper(path: &str, page: &str) -> String {
 }
 
 /// What the reader wrote on the pages of a paper, and the sentences that they linked.
-pub fn remarks(info: &Info, remarks: &Remarks) -> String {
+pub fn remarks(info: &Info, remarks: &Remarks, ink: &[Inked]) -> String {
     let mut out = format!("# On the pages of {}\n", info.title);
     for c in &remarks.comments {
         let lost = if c.place.lost.is_some() { " (not in the new PDF)" } else { "" };
@@ -87,6 +87,22 @@ pub fn remarks(info: &Info, remarks: &Remarks) -> String {
         let other = b.to.paper.as_deref().map_or(String::new(), |path| format!("{}, ", other_paper(path, "remarks")));
         let _ = writeln!(out, "- page {}: \"{}\"", b.from.page, b.from.text);
         let _ = writeln!(out, "  - {other}page {}: \"{}\"", b.to.page, b.to.text);
+    }
+    let (mut highlighted, mut typed) = (String::new(), String::new());
+    for Inked { stroke, lost, .. } in ink {
+        let (page, lost) = (stroke.page, if lost.is_some() { " (not in the new PDF)" } else { "" });
+        let _ = match &stroke.drawn {
+            Drawn::Words { text, .. } => writeln!(highlighted, "- page {page}: \"{text}\"{lost}"),
+            Drawn::Typed { typed: words, .. } => {
+                writeln!(typed, "- page {page}: {}{lost}", words.replace('\n', "\n  "))
+            }
+            Drawn::Line { .. } => Ok(()),
+        };
+    }
+    for (title, list) in [("Highlighted", highlighted), ("Typed on the pages", typed)] {
+        if !list.is_empty() {
+            let _ = write!(out, "\n## {title}\n\n{list}");
+        }
     }
     out
 }

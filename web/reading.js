@@ -268,7 +268,7 @@ const pane = { moved: moveThread, pick: link => choose(link.key, { from: "eviden
 /** Everything that belongs to the pages of papers. */
 async function openPapers() {
   const says = teller($("says"));
-  let leaving = 0;
+  let leaving = 0, edit = null;
   /** What the reader is told stays until the next action, or with "brief" some seconds. */
   const tell = (what, manner) => {
     clearTimeout(leaving);
@@ -285,20 +285,21 @@ async function openPapers() {
   references = state;
   marks.setUp({ reading: PATH, tell });
   evidence = openPanes({ ...pane, main, nameOf: state.nameOf, pinned: state.pinned, several,
-    spots: path => [...comments.commentSpots(path), ...bridges.bridgeSpots(path), ...answers.proofSpots(path)], lines: marks.linesOf, cite: showCard,
+    spots: path => [...comments.commentSpots(path), ...bridges.bridgeSpots(path), ...answers.proofSpots(path)], ink: marks.inkOf, cite: showCard,
     opened: p => { comments.putComments(p); state.opened(p.path).catch(problem => tell(problem.message)); },
-    turned: state.turned, chose: bridges.placeKnob, ready: () => { ready = true; openFromAddress(); } });
+    turned: state.turned, chose: () => { if (!edit?.takesWords()) bridges.placeKnob(); }, ready: () => { ready = true; openFromAddress(); } });
   await state.setUp({ view, evidence, main: PATH, tell });
   answers.setUpAnswers({ evidence, nameOf: state.nameOf, chose: () => mark(null) });
   comments.setUpComments(evidence);
   bridges.setUpBridges({ evidence, several });
   remarks = { refresh: marks.refresh, drawTies: bridges.drawTies, letGo: answers.letGo, named: comments.named };
-  const [{ setUpPapers }, tabs, list, pen, marked, history] = await Promise.all([import("./references/papers.js"), import("./references/tabs.js"),
-    import("./remarks/list.js"), import("./remarks/pen.js"), import("./marked.js"), import("./remarks/history.js"), import("./references/list.js")]);
+  const [{ setUpPapers }, tabs, list, editing, marked, history] = await Promise.all([import("./references/papers.js"), import("./references/tabs.js"),
+    import("./remarks/list.js"), import("./remarks/edit.js"), import("./marked.js"), import("./remarks/history.js"), import("./references/list.js")]);
   setUpPapers(tabs.drawTabs);
   tabs.setUpTabs();
   list.setUpList({ go: evidence.show, nameOf: state.nameOf });
-  pen.setUpPen(evidence);
+  editing.setUpEdit(evidence);
+  edit = editing;
   history.setUpHistory();
   marked.setUpMarked({ evidence, room: $("panes"), api: API, helper: () => helper, sent: () => { turnTo("conversation"); return refresh(); } });
   takeDrops(tell, (file, target) => state.addFile(file, target.closest("[data-entry]")?.dataset.entry));

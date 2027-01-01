@@ -10,6 +10,8 @@ import WebKit
 let given = CommandLine.arguments
 let (file, thinking, press, condition) = (URL(fileURLWithPath: given[2]), Double(given[3])!, given[4], given[5])
 let patience = 20.0
+/// The mouse buttons that the hand of the script holds down, as AppKit counts them: 1 is the left one.
+var held: UInt = 0
 
 /// What the system tells a view about something that is pulled over it. The pasteboard is its own, so the person's stays as it is.
 final class Pulled: NSObject, NSDraggingInfo {
@@ -50,6 +52,7 @@ final class Person: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMessag
             // to the view itself: a window that is not in front takes the first press for the wish to come forward
             let event = { type in NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: view.frame.height - y), modifierFlags: [], timestamp: now, windowNumber: window.windowNumber,
                                                      context: nil, eventNumber: 0, clickCount: 1, pressure: mouse == "up" ? 0 : 1)! }
+            if mouse == "down" { held = 1 } else if mouse == "up" { held = 0 }
             switch mouse {
             case "down": view.mouseDown(with: event(.leftMouseDown))
             case "up": view.mouseUp(with: event(.leftMouseUp))
@@ -112,6 +115,12 @@ func end(_ problem: String?) -> Never {
     exit(problem == nil ? 0 : 1)
 }
 
+// WebKit asks the system which buttons are down, and that is the mouse of the person. A click of theirs while the hand lets go hid
+// the end of a drag from the page. So this program answers with its own hand.
+if let buttons = class_getClassMethod(NSEvent.self, NSSelectorFromString("pressedMouseButtons")) {
+    let ours: @convention(block) (AnyObject) -> UInt = { _ in held }
+    method_setImplementation(buttons, imp_implementationWithBlock(ours))
+}
 NSApplication.shared.setActivationPolicy(.accessory)
 let settings = WKWebViewConfiguration()
 settings.websiteDataStore = .nonPersistent()
@@ -120,7 +129,9 @@ settings.userContentController.add(person, name: "hand")
 let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800), configuration: settings)
 view.uiDelegate = person
 view.navigationDelegate = person
-// behind all other windows: WebKit stops the clock of a page that is on no screen
+// behind all other windows. WebKit draws no page that others cover, so here it must not look for that.
+let covered = "windowOcclusionDetectionEnabled"
+if view.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) { view.setValue(false, forKey: covered) }
 let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
 window.contentView = view
 window.orderBack(nil)

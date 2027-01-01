@@ -38,18 +38,16 @@ You can write on the pages too. Mark words and press Command and I: the page ope
 Ask in the conversation whether your comments are right. The helper then writes its answer below each one, with a link to the
 sentence in the paper, and leaves your words as they are.
 
-With the pen you underline, draw, or link two papers with one line. You can undo every step, and the PDF itself is never changed.
-The yellow marks of the checked points can be switched off, so that your own marks have the page to themselves.
+"Edit" opens a line of tools for plain marks, as in other PDF readers: a pen, a highlighter, typed text and an eraser. With the pen
+you can also link two papers with one line. You can undo every step, and the PDF itself is never changed. The yellow marks of the
+checked points can be switched off, so that your own marks have the page to themselves.
 
 ![Two papers side by side: a line joins two sentences. A comment stands between the lines, with the answer of the helper below it](docs/pictures/together.png)
 
-### From Chrome or Brave
+### From your browser
 
-Open a PDF in your browser and press the Paperthread button. It asks where the PDF should go: into a project that you have, or
-into a new one. Paperthread reads the title from the first page, and you can type another one. This also works on sites where you
-are logged in, and Paperthread does not have to be open. On many article pages the button finds the PDF without opening it.
-
-![The button of the browser asks which project gets the paper](docs/pictures/extension.png)
+Download the PDF as usual. Then choose it with "Open a file" on the start page or with "+ Add" beside a paper, or drop it on the page.
+Paperthread has no button in your browser. It puts nothing into the folders of your browsers, and no browser can start it.
 
 ### And also
 
@@ -57,6 +55,7 @@ are logged in, and Paperthread does not have to be open. On many article pages t
   others there is a browser window with an import button, where you use your own login.
 - link any two papers of your library, so that each one opens beside the other.
 - mark words in the PDF and ask about them with a right click.
+- look up a word or a phrase, in English and in Chinese. The dictionary is part of the app and needs no internet and no model.
 - replace the PDF of a paper, for example when you only had the abstract. Your comments, links and notes move to the same words.
 - choose your own keys. Nearly everything has one, and the settings list them.
 - explain a topic without a paper, such as linear algebra. The helper checks what you said and finds books and papers for it.
@@ -90,14 +89,11 @@ Paperthread to Applications.
 
 The code is also written for Windows and Linux, but nobody has built or tried it there yet.
 
-### The button for Chrome and Brave
+### If you had 0.8.0 or 0.9.0
 
-The button comes with the app. It is not in the Chrome Web Store yet, so you give it to your browser by hand, once:
-
-1. Open Paperthread and its settings (Command and the comma). Choose "Chrome and Brave" and click "Show the folder".
-2. In Chrome or Brave, open `chrome://extensions` and switch on "Developer mode" at the top right.
-3. Drag the folder `extension` from the Finder onto that page.
-4. Click the piece of a puzzle beside the address bar and pin "Import to Paperthread".
+These versions had a button for Chrome and Brave, and they put a small file into the folders of both browsers at every start. The button is
+gone, and the file does nothing any more. To remove it, run `paperthread disconnect` once. If the terminal does not know the command, use
+`/Applications/Paperthread.app/Contents/MacOS/paperthread disconnect`. Then remove "Import to Paperthread" on the page `chrome://extensions`.
 
 ### The first start
 
@@ -130,6 +126,8 @@ Paperthread starts Ollama when you choose such a model. If you start Ollama your
 
 ## Privacy
 
+Use Paperthread for published papers. Keep patient data, unpublished work and confidential documents out of it.
+
 The helper reads the paper and your words, so both go to the company that runs the model. With a model on your own computer they
 stay there. While it reads a paper, the helper can use only the tools of this program. It cannot open other files, start programs
 or search the web.
@@ -139,16 +137,13 @@ Your key is kept in the settings folder of your account, where only you can read
 You can speak instead of typing. Whisper, an open model inside the app, writes it down. Your voice does not leave the computer,
 and the recording is not kept.
 
-The button for Chrome and Brave looks at a page only when you press it. It hands the PDF to Paperthread on your own computer and
-sends nothing anywhere else. [What it does with your data](docs/extension-privacy.md) is one short page.
-
 ## Limits
 
 - Word, PowerPoint and Markdown files can look different from the original. For example, a formula inside a line of a Word file
   moves below its paragraph. If a text has many formulas, export it as a PDF and open that.
 - Pictures in a Markdown file are not shown.
-- Comments, links and ink show only in Paperthread, because the PDF stays as it is.
-- The button of the browser takes the PDF that the tab shows. On the page of an article it may ask you to open the PDF first.
+- Comments, links, highlights and ink show only in Paperthread, because the PDF stays as it is.
+- The dictionary explains words and fixed phrases, not whole sentences. For a sentence, ask the helper.
 - A folder brings in its PDFs only. A scanned PDF needs text recognition first, and the app names each one that it cannot read.
 
 Found a problem? Open an [issue](https://github.com/deltabydelta/paperthread/issues), but leave private notes out of it.
@@ -177,13 +172,15 @@ The knowledge folder is `knowledge` in your home folder. To use another one, pas
 ```bash
 tools/fetch_pdfium.sh              # the PDF engine, once
 tools/fetch_whisper.sh             # the speech model, once, 575 MB
+tools/fetch_dictionary.sh          # the dictionary, once, 78 MB, needs Python
 cargo test
 cargo install tauri-cli --version "^2" --locked
 cd crates/app && cargo tauri build
 ```
 
-`docs/maintaining.md` says where things are and how to add something, and `docs/design.md` explains the decisions. All licences
-are in `THIRD_PARTY.txt`.
+`docs/maintaining.md` says where things are and how to add something, and `docs/design.md` explains the decisions. The dictionary
+comes from [ECDICT](https://github.com/skywind3000/ECDICT) and
+[Open English WordNet](https://github.com/globalwordnet/english-wordnet). All licences are in `THIRD_PARTY.txt`.
 
 I also make [Talkthread](https://github.com/deltabydelta/talkthread), a dictation app for any program.
 

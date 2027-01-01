@@ -1,6 +1,6 @@
-//! The model that helps, speech, the keys of the reader, and the button for the browser.
+//! The model that helps, speech, and the keys of the reader.
 use super::{In, Site, body, expect, run};
-use crate::{commands, extension, keys, local, speech};
+use crate::{commands, keys, local, speech};
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Query, State};
@@ -19,7 +19,6 @@ const MOST_SOUND: usize = 60_000_000; // half an hour
 pub fn routes() -> Router<Arc<Site>> {
     Router::new()
         .route("/api/engine", get(|State(s): In| run(s, |s| engines(&s.library))).post(choose))
-        .route("/api/extension", post(|State(s): In| run(s, |_| Ok(json!({"folder": extension::show_folder()?})))))
         .route(
             "/api/shortcuts",
             get(|State(s): In| run(s, |s| Ok(json!(Settings::load(&s.library.root)?.shortcuts)))).post(keep_keys),
